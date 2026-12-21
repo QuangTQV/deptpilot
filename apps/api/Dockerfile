@@ -10,6 +10,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini ./
+COPY config ./config
 RUN uv sync --frozen --no-dev
 
 FROM python:3.12-slim AS runtime

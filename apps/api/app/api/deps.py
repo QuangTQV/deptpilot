@@ -3,38 +3,22 @@
 Functions marked ``__authz__`` are what the route-enumeration test looks for.
 """
 
-import uuid
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 from fastapi import Cookie, Depends
 from redis.asyncio import Redis
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.sessions import COOKIE_NAME, get_redis, session_user_id
 from app.core.errors import AppError
-from app.db.models import Department, User
 from app.db.session import get_session
 from app.rbac.guard import check
 from app.rbac.policy import Principal, Resource
+from app.rbac.principals import load_principal
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 RedisDep = Annotated[Redis, Depends(get_redis)]
-
-
-async def load_principal(session: AsyncSession, user_id: uuid.UUID) -> Principal | None:
-    row = (
-        await session.execute(
-            select(User, Department.name)
-            .join(Department, Department.id == User.department_id)
-            .where(User.id == user_id)
-        )
-    ).first()
-    if row is None:
-        return None
-    user, dept = row
-    return Principal(user.id, user.department_id, dept, user.role.value, user.is_active)
 
 
 def _mark(fn: Callable[..., Any]) -> Callable[..., Any]:

@@ -2,10 +2,11 @@
 
 from fastapi import FastAPI
 
-from app.api import admin, auth, health
+from app.api import admin, approvals, auth, chat, health
 from app.core.config import get_settings
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
+from app.modules import register_all
 from app.observability.middleware import RequestContextMiddleware
 
 
@@ -18,6 +19,9 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(chat.router)
+    app.include_router(approvals.router)
+    register_all()
     return app
 
 

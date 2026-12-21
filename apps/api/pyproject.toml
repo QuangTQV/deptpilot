@@ -15,6 +15,10 @@ dependencies = [
     "httpx>=0.27",
     "argon2-cffi>=25.1.0",
     "cryptography>=51.0.1",
+    "pyyaml>=6.0.5",
+    "prometheus-client>=0.27.0",
+    "celery>=5.7.0",
+    "packaging>=26.4",
 ]
 
 [dependency-groups]
@@ -25,6 +29,7 @@ dev = [
     "mypy>=1.11",
     "import-linter>=2.0",
     "fakeredis>=2.41.0",
+    "types-pyyaml>=6.0.12.20261220",
 ]
 
 [build-system]
@@ -41,7 +46,7 @@ extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
-ignore = ["S101"]
+ignore = ["S101", "E501", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S608", "E501"]
@@ -94,3 +99,11 @@ module = ["tests.*"]
 disallow_untyped_defs = false
 check_untyped_defs = true
 disable_error_code = ["no-untyped-def"]
+
+[[tool.mypy.overrides]]
+module = ["celery", "celery.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["app.workers.*"]
+disable_error_code = ["untyped-decorator", "misc"]

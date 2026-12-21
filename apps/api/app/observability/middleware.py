@@ -8,6 +8,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.errors import error_body
 from app.core.request_context import new_request_id, reset_request_id, set_request_id
+from app.observability import metrics
 
 logger = logging.getLogger("deptpilot.access")
 
@@ -69,6 +70,11 @@ class RequestContextMiddleware:
             route = scope.get("route")
             # Route template (low cardinality), never the raw path with ids in it.
             template = getattr(route, "path", None) or "unmatched"
+            seconds = time.perf_counter() - started
+            metrics.http_requests_total.labels(
+                template, scope.get("method", ""), str(status_code)
+            ).inc()
+            metrics.http_request_duration_seconds.labels(template).observe(seconds)
             logger.info(
                 "request",
                 extra={
@@ -76,7 +82,7 @@ class RequestContextMiddleware:
                     "route": template,
                     "method": scope.get("method"),
                     "status": status_code,
-                    "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+                    "latency_ms": round(seconds * 1000, 2),
                 },
             )
             reset_request_id(token)

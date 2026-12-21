@@ -1,0 +1,5 @@
+# USD per 1M tokens, used for the estimated-cost metric only. Unknown models cost 0.
+models:
+  fake: { input: 0.0, output: 0.0 }
+  gpt-4o-mini: { input: 0.15, output: 0.60 }
+  qwen2.5-7b-instruct: { input: 0.0, output: 0.0 }
