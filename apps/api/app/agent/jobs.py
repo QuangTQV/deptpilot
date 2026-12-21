@@ -11,6 +11,7 @@ from sqlalchemy import select, update
 
 from app.agent.runtime import Budget, BudgetExceeded, StepLimitExceeded, run_agent
 from app.core.crypto import decrypt_text, encrypt_json, encrypt_text
+from app.core.notify import notify_user
 from app.core.request_context import reset_request_id, set_request_id
 from app.db.models import AgentJob, ChatMessage, Conversation
 from app.db.session import get_sessionmaker
@@ -101,6 +102,7 @@ async def process_job(job_id: uuid.UUID, redis: Redis) -> None:
         user = await load_principal(session, job.user_id)
     token = set_request_id(job.request_id)
     status, error, result_text = "failed", None, "Xin lỗi, tôi chưa xử lý được yêu cầu này."
+    approval_ids: list[str] = []
     try:
         if user is None or not user.is_active:
             error = "inactive_user"
@@ -122,6 +124,7 @@ async def process_job(job_id: uuid.UUID, redis: Redis) -> None:
                 on_event=sink,
             )
             result_text = result.text or "(trống)"
+            approval_ids = result.approvals
             status = "succeeded"
             async with get_sessionmaker()() as session, session.begin():
                 session.add(
@@ -158,4 +161,24 @@ async def process_job(job_id: uuid.UUID, redis: Redis) -> None:
                 )
             )
         await push_event(redis, job_id, {"type": "done", "status": status, "text": result_text})
+        await _deliver(job.conversation_id, job.user_id, result_text, approval_ids)
         reset_request_id(token)
+
+
+async def _deliver(
+    conversation_id: uuid.UUID, user_id: uuid.UUID, text: str, approval_ids: list[str]
+) -> None:
+    """Chat channels get the answer back in the requester's own DM, with Confirm/Cancel
+    buttons for every approval the turn created (spec 4.8). Web chat reads the stream."""
+    async with get_sessionmaker()() as session:
+        channel = await session.scalar(
+            select(Conversation.channel).where(Conversation.id == conversation_id)
+        )
+    if channel != "telegram":
+        return
+    buttons = [
+        pair
+        for approval_id in approval_ids
+        for pair in (("✅ Xác nhận", f"ap:{approval_id}:y"), ("✖️ Hủy", f"ap:{approval_id}:n"))
+    ]
+    await notify_user(user_id, text, buttons or None)

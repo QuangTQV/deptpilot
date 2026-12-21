@@ -66,3 +66,14 @@ def run_agent_job(job_id: str) -> None:
 
 def enqueue_agent_job(job_id: uuid.UUID) -> None:
     run_agent_job.delay(str(job_id))
+
+
+@celery.task(name="deptpilot.process_invoice")
+def process_invoice(invoice_id: str) -> None:
+    from app.llm.gateway import get_gateway
+    from app.modules.accounting import service
+
+    async def _run() -> None:
+        await service.process(uuid.UUID(invoice_id), get_gateway())
+
+    run_async(_run)

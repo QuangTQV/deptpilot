@@ -1,0 +1,158 @@
+"""Structured extraction through the gateway (spec 6.1 step 4).
+
+The OCR text is untrusted data: it is wrapped, the call offers no tools, and the output is
+only a JSON document validated against ``ExtractedInvoice``. Values stay raw strings here;
+``normalise`` turns them into dates and amounts.
+"""
+
+from decimal import Decimal
+
+from pydantic import BaseModel, Field
+
+from app.agent.untrusted import UNTRUSTED_RULE, wrap
+from app.llm.gateway import LLMGateway
+from app.llm.types import Block, ChatRequest, Message
+from app.modules.accounting import normalize
+from app.modules.accounting.rules import Line, NormalisedInvoice
+
+MAX_OCR_CHARS = 12_000
+
+
+class Leaf(BaseModel):
+    value: str | None = None
+    confidence: float = Field(default=0.0, ge=0, le=1)
+    evidence: str | None = Field(default=None, max_length=300)
+
+
+class LineOut(BaseModel):
+    description: Leaf = Leaf()
+    quantity: Leaf = Leaf()
+    unit_price: Leaf = Leaf()
+    amount: Leaf = Leaf()
+    vat_rate: Leaf = Leaf()
+
+
+class ExtractedInvoice(BaseModel):
+    invoice_no: Leaf = Leaf()
+    invoice_series: Leaf = Leaf()
+    issue_date: Leaf = Leaf()
+    seller_name: Leaf = Leaf()
+    seller_tax_code: Leaf = Leaf()
+    buyer_name: Leaf = Leaf()
+    buyer_tax_code: Leaf = Leaf()
+    currency: Leaf = Leaf()
+    lines: list[LineOut] = Field(default_factory=list, max_length=200)
+    subtotal: Leaf = Leaf()
+    vat_amount: Leaf = Leaf()
+    total_amount: Leaf = Leaf()
+
+
+PROMPT = (
+    "Extract the fields of this Vietnamese VAT invoice as JSON matching the schema. For "
+    "every field give the value exactly as printed, a confidence between 0 and 1, and a "
+    "short evidence snippet copied from the text. Use null when a field is absent; never "
+    f"guess. {UNTRUSTED_RULE}"
+)
+
+
+async def extract(text: str, gateway: LLMGateway) -> ExtractedInvoice:
+    body = wrap("invoice:ocr", text[:MAX_OCR_CHARS])
+    request = ChatRequest(
+        messages=[Message("user", [Block(type="text", text=f"{PROMPT}\n\n{body}")])],
+        temperature=0,
+    )
+    # Invoices carry vendor and amount data: local providers only when one is configured.
+    return await gateway.structured(
+        "invoice_extraction", request, ExtractedInvoice, sensitivity="sensitive"
+    )
+
+
+def normalise(raw: ExtractedInvoice) -> NormalisedInvoice:
+    currency = (raw.currency.value or "VND").strip().upper()[:3] or "VND"
+    lines = [
+        Line(
+            description=normalize.nfc(ln.description.value or "")[:500],
+            quantity=normalize.parse_amount(ln.quantity.value, "qty"),
+            unit_price=normalize.parse_amount(ln.unit_price.value, currency),
+            amount=normalize.parse_amount(ln.amount.value, currency),
+            vat_rate=normalize.parse_rate(ln.vat_rate.value),
+        )
+        for ln in raw.lines
+    ]
+
+    def text(leaf: Leaf) -> str | None:
+        return normalize.nfc(leaf.value).strip() if leaf.value else None
+
+    confidence = {
+        name: getattr(raw, name).confidence
+        for name in ExtractedInvoice.model_fields
+        if name != "lines"
+    }
+    return NormalisedInvoice(
+        invoice_no=text(raw.invoice_no),
+        invoice_series=text(raw.invoice_series),
+        issue_date=normalize.parse_date(raw.issue_date.value),
+        seller_name=text(raw.seller_name),
+        seller_tax_code=normalize.tax_code(raw.seller_tax_code.value),
+        buyer_name=text(raw.buyer_name),
+        buyer_tax_code=normalize.tax_code(raw.buyer_tax_code.value),
+        currency=currency,
+        subtotal=normalize.parse_amount(raw.subtotal.value, currency),
+        vat_amount=normalize.parse_amount(raw.vat_amount.value, currency),
+        total_amount=normalize.parse_amount(raw.total_amount.value, currency),
+        lines=lines,
+        confidence=confidence,
+    )
+
+
+def as_json(inv: NormalisedInvoice) -> dict[str, object]:
+    def plain(value: object) -> object:
+        if isinstance(value, Decimal):
+            return str(value)
+        if hasattr(value, "isoformat"):
+            return value.isoformat()
+        return value
+
+    data = {k: plain(v) for k, v in vars(inv).items() if k not in ("lines", "confidence")}
+    data["lines"] = [{k: plain(v) for k, v in vars(ln).items()} for ln in inv.lines]
+    return data
+
+
+def from_json(data: dict[str, object], confidence: dict[str, float]) -> NormalisedInvoice:
+    """Rebuild from stored (possibly reviewer-edited) JSON."""
+    currency = str(data.get("currency") or "VND")
+
+    def amount(value: object) -> Decimal | None:
+        return normalize.parse_amount(value, currency) if value not in (None, "") else None
+
+    lines_raw = data.get("lines") or []
+    assert isinstance(lines_raw, list)
+    return NormalisedInvoice(
+        invoice_no=_str(data.get("invoice_no")),
+        invoice_series=_str(data.get("invoice_series")),
+        issue_date=normalize.parse_date(data.get("issue_date")),
+        seller_name=_str(data.get("seller_name")),
+        seller_tax_code=normalize.tax_code(data.get("seller_tax_code")),
+        buyer_name=_str(data.get("buyer_name")),
+        buyer_tax_code=normalize.tax_code(data.get("buyer_tax_code")),
+        currency=currency,
+        subtotal=amount(data.get("subtotal")),
+        vat_amount=amount(data.get("vat_amount")),
+        total_amount=amount(data.get("total_amount")),
+        lines=[
+            Line(
+                description=str(ln.get("description") or ""),
+                quantity=normalize.parse_amount(ln.get("quantity"), "qty"),
+                unit_price=amount(ln.get("unit_price")),
+                amount=amount(ln.get("amount")),
+                vat_rate=normalize.parse_rate(ln.get("vat_rate")),
+            )
+            for ln in lines_raw
+            if isinstance(ln, dict)
+        ],
+        confidence=dict(confidence),
+    )
+
+
+def _str(value: object) -> str | None:
+    return str(value).strip() or None if value not in (None, "") else None

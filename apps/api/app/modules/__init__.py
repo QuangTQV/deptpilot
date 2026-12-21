@@ -14,7 +14,7 @@ def register_all() -> None:
         import_module(f"app.modules.{name}.tools").register()
 
 
-MODULES: list[str] = ["hr"]
+MODULES: list[str] = ["hr", "accounting"]
 
 
 def routers() -> list[object]:

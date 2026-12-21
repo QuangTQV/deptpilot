@@ -106,3 +106,81 @@ def test_callback_from_someone_else_cannot_confirm(make_user) -> None:
     }
     asyncio.run(bot.handle({"callback_query": query}))
     assert adapter.calls == ["answerCallbackQuery"] and adapter.sent == []
+
+
+class FileAdapter(FakeAdapter):
+    def __init__(self, data: bytes | None) -> None:
+        super().__init__()
+        self.data = data
+        self.buttons: list[Any] = []
+
+    async def download(self, file_id: str, max_bytes: int) -> bytes | None:
+        return self.data
+
+    async def send_text(self, chat_id: int, text: str, *, buttons: Any = None) -> bool:
+        self.buttons.append(buttons)
+        return await super().send_text(chat_id, text)
+
+
+def test_an_invoice_file_needs_the_senders_confirmation(make_user) -> None:
+    from app.core import queue
+    from app.modules import register_all
+
+    register_all()
+    sent: list[Any] = []
+    queue.set_sender(lambda task, args: sent.append(task))
+    try:
+        user = make_user("ENGINEERING", "employee")
+        asyncio.run(_code(user, "FILE1234"))
+        assert asyncio.run(link_account(2002, "FILE1234"))
+        adapter = FileAdapter(b"%PDF-1.4 synthetic")
+        bot = TelegramBot(adapter, lambda job_id: None)
+        message = {
+            "message": {
+                "chat": {"id": 2002, "type": "private"},
+                "from": {"id": 2002},
+                "document": {"file_id": "f1", "file_name": "hoadon.pdf"},
+            }
+        }
+        asyncio.run(bot.handle(message))
+        assert adapter.sent[-1][1].startswith("Vui lòng xác nhận")
+        assert adapter.buttons[-1] and adapter.buttons[-1][0].data.startswith("ap:")
+        assert sent == []  # nothing is processed before the sender confirms
+
+        bad = FileAdapter(b"MZ")
+        message["message"]["document"] = {"file_id": "f2", "file_name": "virus.exe"}
+        asyncio.run(TelegramBot(bad, lambda job_id: None).handle(message))
+        assert "PDF" in bad.sent[-1][1]
+    finally:
+        queue.set_sender(None)
+
+
+def test_telegram_job_results_go_back_to_the_requesters_dm(make_user) -> None:
+    from app.agent import jobs
+    from app.core import notify
+
+    user = make_user("ENGINEERING", "employee")
+    asyncio.run(_code(user, "JOBS1234"))
+    assert asyncio.run(link_account(3003, "JOBS1234"))
+    delivered: list[tuple[int, str, Any]] = []
+
+    async def sender(chat_id: int, text: str, buttons: Any) -> bool:
+        delivered.append((chat_id, text, buttons))
+        return True
+
+    notify.set_sender(sender)
+    try:
+
+        async def go() -> None:
+            from app.db.models import Conversation
+
+            async with get_sessionmaker()() as s, s.begin():
+                conv = Conversation(user_id=user, channel="telegram")
+                s.add(conv)
+            await jobs._deliver(conv.id, user, "Xin chào", ["11111111-1111-1111-1111-111111111111"])
+
+        asyncio.run(go())
+    finally:
+        notify.set_sender(None)
+    assert delivered[0][0] == 3003 and delivered[0][1] == "Xin chào"
+    assert delivered[0][2][0][1].startswith("ap:11111111")

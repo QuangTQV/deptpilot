@@ -52,7 +52,8 @@ def main() -> int:
     if not base_url.endswith("_eval"):
         base_url += "_eval"
     os.environ["DATABASE_URL"] = base_url
-    os.environ.setdefault("APP_ENV", "test")  # NullPool: each area runs its own event loop
+    # NullPool (each area runs its own event loop) and in-memory object storage.
+    os.environ["APP_ENV"] = "test"
     os.environ.setdefault("LLM_PROVIDER_CHAIN", "fake")
     if not os.environ.get("FIELD_ENCRYPTION_KEY"):
         from cryptography.fernet import Fernet

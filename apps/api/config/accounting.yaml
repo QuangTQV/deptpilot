@@ -1,0 +1,8 @@
+# Invoice validation (spec 6.2). Synthetic defaults; change per company.
+required_fields: [invoice_no, issue_date, seller_tax_code, total_amount]
+vat_rates: [0, 5, 8, 10]          # rates change over time: keep configurable
+amount_tolerance: 1               # currency units for LINE_SUM_MISMATCH / TOTAL_MISMATCH
+confidence_threshold: 0.8
+max_age_days: 730                 # DATE_TOO_OLD
+max_upload_bytes: 10485760        # 10 MB
+allowed_extensions: [.pdf, .png, .jpg, .jpeg]

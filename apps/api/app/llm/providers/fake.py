@@ -33,7 +33,7 @@ class FakeProvider:
     def __init__(self, responses: list[ChatResponse] | None = None) -> None:
         self.responses: deque[ChatResponse] = deque(responses or [])
         self.requests: list[tuple[str, ChatRequest]] = []
-        self.rules: list[Rule] = [rag_answer_rule, demo_agent_rule]
+        self.rules: list[Rule] = [rag_answer_rule, invoice_extraction_rule, demo_agent_rule]
 
     def script(self, *responses: ChatResponse) -> None:
         self.responses.extend(responses)
@@ -186,3 +186,91 @@ def demo_agent_rule(task: str, req: ChatRequest) -> ChatResponse | None:
     if "search_policies" in names:
         return tool_call("search_policies", {"question": text[:500]})
     return None
+
+
+# ---------------------------------------------------------------- offline invoice extractor
+# Reads the labelled layout of the synthetic invoices (eval/generators/invoices.py). It
+# lowers confidence when a value looks damaged by OCR, so calibration can be measured. A
+# stand-in for a model: its accuracy says nothing about any real model.
+
+_INVOICE_LABELS: list[tuple[str, str]] = [
+    ("invoice_series", r"^ky hieu"),
+    ("invoice_no", r"^so\b"),
+    ("seller_name", r"^don vi ban"),
+    ("buyer_tax_code", r"^ma so thue nguoi mua"),
+    ("seller_tax_code", r"^ma so thue"),
+    ("buyer_name", r"^don vi mua"),
+    ("subtotal", r"^cong tien hang"),
+    ("vat_amount", r"^tien thue"),
+    ("total_amount", r"^tong cong"),
+    ("currency", r"^don vi tien"),
+]
+_NUMERIC = {
+    "subtotal",
+    "vat_amount",
+    "total_amount",
+    "seller_tax_code",
+    "buyer_tax_code",
+    "invoice_no",
+}
+_CLEAN_NUMBER = re.compile(r"^-?\d{1,3}(\.\d{3})*$|^-?\d+$|^\d{10}(-\d{3})?$")
+_LINE = re.compile(
+    r"^\s*\d+\s*[.,]\s*(.*?)\|\s*SL:?\s*(.*?)\|.*?:\s*(.*?)\|.*?:\s*(.*?)\|.*?:\s*(.*)$"
+)
+
+
+def _plain(text: str) -> str:
+    text = unicodedata.normalize("NFD", text.lower()).replace("đ", "d")
+    return "".join(c for c in text if unicodedata.category(c) != "Mn")
+
+
+def _leaf(value: str | None, numeric: bool, evidence: str) -> dict[str, object]:
+    if value is None or not value.strip():
+        return {"value": None, "confidence": 0.9, "evidence": None}
+    value = value.strip()
+    clean = _CLEAN_NUMBER.match(value) is not None if numeric else value.isprintable()
+    return {"value": value, "confidence": 0.95 if clean else 0.55, "evidence": evidence[:200]}
+
+
+def invoice_extraction_rule(task: str, req: ChatRequest) -> ChatResponse | None:
+    if task != "invoice_extraction":
+        return None
+    match = _RESULT.search(_last_user_text(req))
+    text = match.group(1) if match else ""
+    out: dict[str, object] = {
+        name: {"value": None, "confidence": 0.9} for name, _ in _INVOICE_LABELS
+    }
+    out["issue_date"] = {"value": None, "confidence": 0.9}
+    lines: list[dict[str, object]] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        plain = _plain(line)
+        if not line:
+            continue
+        date_match = re.search(r"ngay\s*(\d{1,2})\s*thang\s*(\d{1,2})\s*nam\s*(\d{4})", plain)
+        if date_match and out["issue_date"] == {"value": None, "confidence": 0.9}:
+            d, m, y = date_match.groups()
+            out["issue_date"] = _leaf(f"{int(d):02d}/{int(m):02d}/{y}", False, line)
+            continue
+        row = _LINE.match(line)
+        if row:
+            desc, qty, price, amount, rate = (g.strip() for g in row.groups())
+            lines.append(
+                {
+                    "description": _leaf(desc, False, line),
+                    "quantity": _leaf(qty, True, line),
+                    "unit_price": _leaf(price, True, line),
+                    "amount": _leaf(amount, True, line),
+                    "vat_rate": _leaf(rate.rstrip(".,"), False, line),
+                }
+            )
+            continue
+        for name, pattern in _INVOICE_LABELS:
+            if re.match(pattern, plain) and ":" in line:
+                value = line.split(":", 1)[1]
+                current = out[name]
+                if isinstance(current, dict) and current.get("value") is None:
+                    out[name] = _leaf(value, name in _NUMERIC, line)
+                break
+    out["lines"] = lines
+    return ChatResponse([Block(type="text", text=json.dumps(out, ensure_ascii=False))], "end_turn")

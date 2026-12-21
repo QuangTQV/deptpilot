@@ -23,6 +23,12 @@ dependencies = [
     "python-docx>=1.2.0",
     "pymupdf>=2.3",
     "python-multipart>=0.0.37",
+    "minio>=7.2.20",
+    "pytesseract>=0.3.13",
+    "opencv-python-headless>=5.1.0.95",
+    "numpy>=2.5.5",
+    "pillow>=13.0.0",
+    "openpyxl>=3.1.5",
 ]
 
 [dependency-groups]
@@ -34,6 +40,8 @@ dev = [
     "import-linter>=2.0",
     "fakeredis>=2.41.0",
     "types-pyyaml>=6.0.12.20261220",
+    "faker>=40.83.0",
+    "types-openpyxl>=3.1.5.20261220",
 ]
 
 [build-system]
@@ -53,7 +61,7 @@ select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
 ignore = ["S101", "E501", "RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S105", "S106", "S608", "E501"]
+"tests/**" = ["S105", "S106", "S311", "S608", "E501"]
 "alembic/**" = ["E501"]
 
 [tool.mypy]

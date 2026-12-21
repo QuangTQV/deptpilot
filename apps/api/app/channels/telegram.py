@@ -68,8 +68,17 @@ class TelegramAdapter:
         except (httpx.HTTPError, RuntimeError):
             return False
 
-    async def send_plain(self, chat_id: int, text: str) -> bool:
-        return await self.send_text(chat_id, text)
+    async def download(self, file_id: str, max_bytes: int) -> bytes | None:
+        """Fetch a file the user sent; None when it is missing or larger than allowed."""
+        info = await self.call("getFile", {"file_id": file_id})
+        result = info.get("result") or {}
+        if int(result.get("file_size") or 0) > max_bytes or "file_path" not in result:
+            return None
+        file_base = self._base.replace("/bot", "/file/bot", 1)
+        response = await self._client.get(f"{file_base}/{result['file_path']}")
+        if response.status_code != 200 or len(response.content) > max_bytes:
+            return None
+        return response.content
 
 
 def approval_buttons(approval_id: str) -> list[Button]:
@@ -135,6 +144,9 @@ class TelegramBot:
             return  # never answer in groups (personal data must stay in DMs)
         telegram_id = int((message.get("from") or {}).get("id", 0))
         text = (message.get("text") or "").strip()
+        if telegram_id and (message.get("document") or message.get("photo")):
+            await self._file(chat["id"], telegram_id, message)
+            return
         if not telegram_id or not text:
             return
         if text.startswith("/link"):
@@ -157,6 +169,45 @@ class TelegramBot:
             user, text[:4000], channel="telegram", conversation_id=None, request_id=uuid.uuid4().hex
         )
         self.enqueue(job.id)
+
+    async def _file(self, chat_id: int, telegram_id: int, message: dict[str, Any]) -> None:
+        """An invoice sent as a file: staged, then the sender confirms the upload."""
+        user = await _user_by_telegram(telegram_id)
+        if user is None:
+            await self.adapter.send_text(chat_id, LINK_HELP)
+            return
+        from app.modules.accounting import rules as invoice_rules
+        from app.modules.accounting import service as invoices
+        from app.tools.base import ToolContext
+        from app.tools.registry import registry
+        from app.tools.runner import ToolRunner
+
+        if message.get("document"):
+            doc = message["document"]
+            file_id, name = doc.get("file_id"), str(doc.get("file_name") or "invoice.pdf")
+        else:
+            file_id, name = message["photo"][-1].get("file_id"), "invoice.jpg"
+        limit = int(invoice_rules.config()["max_upload_bytes"])
+        data = await self.adapter.download(str(file_id), limit) if file_id else None
+        if data is None:
+            await self.adapter.send_text(chat_id, "Không tải được file (quá lớn hoặc lỗi).")
+            return
+        try:
+            key = invoices.stage(name, data)
+        except invoices.InvoiceError as exc:
+            await self.adapter.send_text(chat_id, str(exc))
+            return
+        result = await ToolRunner(registry).execute(
+            ToolContext(user), "upload_invoice", {"staged_key": key, "file_name": name[:255]}
+        )
+        if result.approval_id is None:
+            await self.adapter.send_text(chat_id, "Bạn không có quyền gửi hóa đơn.")
+            return
+        await self.adapter.send_text(
+            chat_id,
+            f"Vui lòng xác nhận: {result.data.get('summary')}",
+            buttons=approval_buttons(str(result.approval_id)),
+        )
 
     async def _callback(self, query: dict[str, Any]) -> None:
         data = str(query.get("data") or "")
@@ -211,7 +262,6 @@ async def poll(bot: TelegramBot) -> None:  # pragma: no cover - network loop
 
 def main() -> None:  # pragma: no cover
     from app.core.logging import configure_logging
-    from app.core.notify import set_sender
     from app.modules import register_all
     from app.workers.celery_app import enqueue_agent_job
 
@@ -221,7 +271,6 @@ def main() -> None:  # pragma: no cover
         raise SystemExit("TELEGRAM_BOT_TOKEN is not set")
     register_all()
     adapter = TelegramAdapter(settings.telegram_bot_token)
-    set_sender(adapter.send_plain)
     asyncio.run(poll(TelegramBot(adapter, enqueue_agent_job)))
 
 
