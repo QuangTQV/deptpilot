@@ -1,7 +1,7 @@
 COMPOSE = docker compose --env-file .env -f deploy/docker-compose.yml
 API = cd apps/api &&
 
-.PHONY: up down logs ps migrate seed verify-audit test lint typecheck imports vendor-check check
+.PHONY: up down logs ps migrate seed verify-audit test eval lint typecheck imports vendor-check check
 
 up:            ## Build and start the stack
 	$(COMPOSE) up -d --build --wait
@@ -29,6 +29,12 @@ test:
 	set -a && . ./.env && set +a && cd apps/api && \
 	TEST_DATABASE_URL="postgresql+asyncpg://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:$${POSTGRES_PORT:-5434}/deptpilot_test" \
 	uv run pytest -q
+
+# Offline evaluation (FakeProvider) on a scratch database <db>_eval; writes eval/reports/.
+eval:
+	set -a && . ./.env && set +a && cd apps/api && \
+	DATABASE_URL="postgresql+asyncpg://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:$${POSTGRES_PORT:-5434}/deptpilot_eval" \
+	uv run python ../../eval/run_eval.py
 
 lint:
 	$(API) uv run ruff check . && uv run ruff format --check .

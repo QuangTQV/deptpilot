@@ -6,7 +6,10 @@ from alembic import context
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import get_settings
+from app.db import models as _core_models  # noqa: F401  (register tables)
 from app.db.base import Base
+from app.modules.hr import models as _hr_models  # noqa: F401
+from app.rag import models as _rag_models  # noqa: F401
 
 target_metadata = Base.metadata
 

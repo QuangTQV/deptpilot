@@ -9,9 +9,10 @@ The full build specification is [`DeptPilot_Build_Spec.md`](DeptPilot_Build_Spec
 | Milestone | Scope | State |
 |---|---|---|
 | M0 | Skeleton: layout, Compose, config, JSON logging with `request_id`, health, Alembic baseline, CI | **done** |
-| M1 | Identity, RBAC, append-only audit | not started |
-| M2 | Tools, approvals, agent runtime, LLM gateway | not started |
-| M3–M6 | HR + RAG, Accounting, Marketing, observability | not started |
+| M1 | Identity, RBAC, append-only audit | **done** |
+| M2 | Tools, approvals, agent runtime, LLM gateway | **done** |
+| M3 | HR leave workflow, policy RAG with citations and conflict review, Telegram | **done** (dashboard pages pending) |
+| M4–M6 | Accounting, Marketing, observability | not started |
 
 ## Quickstart
 
@@ -19,9 +20,16 @@ Needs Docker and [uv](https://docs.astral.sh/uv/).
 
 ```bash
 cp .env.example .env      # then replace the change-me passwords
-make up                   # api, migrate, postgres (pgvector), redis, minio
+make up                   # api, worker, beat, migrate, postgres (pgvector), redis, minio
+make seed                 # synthetic users, HR records, policy documents (needs SEED_PASSWORD)
+make eval                 # offline evaluation -> eval/reports/report.md
 curl localhost:8090/health/ready
 ```
+
+Without a model configured the stack uses `FakeProvider`, a deterministic stand-in that
+maps a few fixed intents to tools (ADR-0008). Set `LLM_PROVIDER_CHAIN` and the provider
+variables in `.env` to use a real model. Telegram: set `TELEGRAM_BOT_TOKEN`, then
+`docker compose --env-file .env -f deploy/docker-compose.yml --profile telegram up -d`.
 
 `make up` waits until every service is healthy. Ports bind to `127.0.0.1` only; change them in `.env`.
 

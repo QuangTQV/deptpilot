@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser
+from app.auth.deps import CurrentUser
 from app.core.errors import AppError
 from app.db.models import Approval
 from app.db.session import get_sessionmaker

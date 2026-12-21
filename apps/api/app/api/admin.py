@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
-from app.api.deps import SessionDep, require
+from app.auth.deps import SessionDep, require
 from app.auth.passwords import hash_password
 from app.core import audit
 from app.core.audit import verify_chain

@@ -19,6 +19,10 @@ dependencies = [
     "prometheus-client>=0.27.0",
     "celery>=5.7.0",
     "packaging>=26.4",
+    "pgvector>=0.5.1",
+    "python-docx>=1.2.0",
+    "pymupdf>=2.3",
+    "python-multipart>=0.0.37",
 ]
 
 [dependency-groups]
@@ -89,6 +93,8 @@ name = "modules use only shared layers and the LLM gateway, never providers"
 type = "forbidden"
 source_modules = ["app.modules"]
 forbidden_modules = ["app.llm.providers", "app.api", "app.workers", "app.channels"]
+# The gateway itself imports providers; modules may only reach them through it.
+allow_indirect_imports = true
 
 [tool.ruff.lint.isort]
 known-first-party = ["app"]

@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.agent.jobs import create_job, events_key
-from app.api.deps import CurrentUser, RedisDep, require
+from app.auth.deps import CurrentUser, RedisDep, require
 from app.core.crypto import decrypt_json
 from app.core.errors import AppError
 from app.core.request_context import get_request_id

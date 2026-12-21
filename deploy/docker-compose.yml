@@ -56,6 +56,21 @@ services:
       retries: 5
     stop_grace_period: 30s
 
+  # Telegram long-polling bot. Opt in with `--profile telegram` once TELEGRAM_BOT_TOKEN is set.
+  telegram:
+    <<: *app
+    profiles: ["telegram"]
+    command: ["python", "-m", "app.channels.telegram"]
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 10s
+
   beat:
     <<: *app
     command: ["celery", "-A", "app.workers.celery_app:celery", "beat", "--loglevel", "INFO",

@@ -2,8 +2,10 @@
 
 import asyncio
 import uuid
+from collections.abc import Awaitable, Callable
 
 from celery import Celery
+from celery.signals import worker_process_init
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging
@@ -19,6 +21,27 @@ celery.conf.update(
     beat_schedule={},
 )
 configure_logging(settings.log_level)
+
+
+@worker_process_init.connect
+def _child_logging(**_: object) -> None:
+    # Prefork children need the JSON handler too, or task errors never reach the logs.
+    configure_logging(settings.log_level)
+
+
+def run_async(coro_factory: Callable[[], Awaitable[None]]) -> None:
+    """Run one task's coroutine in a fresh event loop. The DB pool is bound to the loop
+    that opened its connections, so it is disposed before the loop closes; otherwise the
+    next task in this process fails before it can even claim its job."""
+    from app.db.session import get_engine
+
+    async def _wrapped() -> None:
+        try:
+            await coro_factory()
+        finally:
+            await get_engine().dispose()
+
+    asyncio.run(_wrapped())
 
 
 @celery.task(name="deptpilot.run_agent_job")
@@ -38,7 +61,7 @@ def run_agent_job(job_id: str) -> None:
         finally:
             await redis.aclose()
 
-    asyncio.run(_run())
+    run_async(_run)
 
 
 def enqueue_agent_job(job_id: uuid.UUID) -> None:

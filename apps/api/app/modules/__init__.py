@@ -14,4 +14,11 @@ def register_all() -> None:
         import_module(f"app.modules.{name}.tools").register()
 
 
-MODULES: list[str] = []
+MODULES: list[str] = ["hr"]
+
+
+def routers() -> list[object]:
+    """Each module's FastAPI router (modules own their HTTP surface)."""
+    from importlib import import_module
+
+    return [import_module(f"app.modules.{name}.router").router for name in MODULES]

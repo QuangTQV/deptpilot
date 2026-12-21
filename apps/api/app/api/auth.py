@@ -5,7 +5,7 @@ from fastapi import APIRouter, Cookie, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
-from app.api.deps import CurrentUser, RedisDep, SessionDep
+from app.auth.deps import CurrentUser, RedisDep, SessionDep
 from app.auth.passwords import verify_password
 from app.auth.sessions import (
     COOKIE_NAME,

@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     login_max_attempts: int = 5
     login_window_s: int = 300
 
+    # Telegram Bot API token; the channel is disabled when empty.
+    telegram_bot_token: str = ""
+    minio_access_key: str = ""
+    minio_secret_key: str = ""
+    minio_bucket: str = "uploads"
+
 
 @lru_cache
 def get_settings() -> Settings:
