@@ -22,6 +22,16 @@ class Settings(BaseSettings):
 
     health_check_timeout_s: float = 2.0
 
+    # Fernet key (urlsafe base64, 32 bytes) for application-level field encryption (S7).
+    field_encryption_key: str = ""
+    # Secret for HMAC of one-time codes; must differ from the Fernet key.
+    code_hmac_key: str = ""
+
+    session_ttl_s: int = 8 * 3600
+    cookie_secure: bool = True
+    login_max_attempts: int = 5
+    login_window_s: int = 300
+
 
 @lru_cache
 def get_settings() -> Settings:

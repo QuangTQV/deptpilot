@@ -1,7 +1,7 @@
 COMPOSE = docker compose --env-file .env -f deploy/docker-compose.yml
 API = cd apps/api &&
 
-.PHONY: up down logs ps migrate test lint typecheck imports vendor-check check
+.PHONY: up down logs ps migrate seed verify-audit test lint typecheck imports vendor-check check
 
 up:            ## Build and start the stack
 	$(COMPOSE) up -d --build --wait
@@ -18,8 +18,17 @@ ps:
 migrate:       ## Apply database migrations inside the stack
 	$(COMPOSE) run --rm migrate
 
+seed:          ## Create synthetic demo data (needs SEED_PASSWORD in .env)
+	$(COMPOSE) exec api python -m app.seed
+
+verify-audit:  ## Recompute the audit hash chain
+	$(COMPOSE) exec api python -m app.cli verify-audit-chain
+
+# Tests use their own database on the Compose PostgreSQL (dropped and recreated).
 test:
-	$(API) uv run pytest -q
+	set -a && . ./.env && set +a && cd apps/api && \
+	TEST_DATABASE_URL="postgresql+asyncpg://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:$${POSTGRES_PORT:-5434}/deptpilot_test" \
+	uv run pytest -q
 
 lint:
 	$(API) uv run ruff check . && uv run ruff format --check .

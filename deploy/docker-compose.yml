@@ -6,6 +6,10 @@ x-app-env: &app-env
   DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
   REDIS_URL: redis://redis:6379/0
   MINIO_ENDPOINT: http://minio:9000
+  FIELD_ENCRYPTION_KEY: ${FIELD_ENCRYPTION_KEY}
+  CODE_HMAC_KEY: ${CODE_HMAC_KEY}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
+  SEED_PASSWORD: ${SEED_PASSWORD:-}
 
 services:
   api:
