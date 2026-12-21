@@ -65,6 +65,7 @@ def test_dates_rates_and_tax_codes() -> None:
     assert normalize.parse_rate("10%") == Decimal(10)
     assert normalize.parse_rate("0.08") == Decimal("8.00")
     assert normalize.tax_code("0101234567‑001") == "0101234567-001"
+    assert normalize.tax_code("0101234567\u00ad001") == "0101234567-001"  # soft hyphen
 
 
 # ---------------------------------------------------------------- validation rules
