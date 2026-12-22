@@ -63,11 +63,11 @@ Without a model configured the stack uses `FakeProvider`, a deterministic stand-
 
 ## Demo script
 
-All users come from `make seed` and share `SEED_PASSWORD`.
+All users come from `make seed` (emails end in `@deptpilot.example.com`) and share `SEED_PASSWORD`. Each department has an employee, a staff member and a manager: HR `an.nv` / `binh.tt` / `cuong.lv`, Accounting `dung.pt` / `giang.hm` / `hai.dq`, Marketing `khanh.vt` / `linh.bt` / `minh.nd`; `admin` is the administrator.
 
-1. **HR (employee `khanh.vt@…`)**: ask "Tôi còn mấy ngày phép?" → balance; a policy question → answer with a `[C1]` citation. The two seeded leave policies disagree (12 vs 14 days), so that question returns "đang được xác minh" and HR gets a review item. "Cho tôi nghỉ 28/12 đến 29/12" → confirmation card → HR manager approves → balance drops.
-2. **Accounting**: upload a generated invoice (`eval/generators/invoices.py`) → OCR + extraction → flags such as `TOTAL_MISMATCH` block approval; fix the field, approve with the shown `fields_hash`, export CSV/XLSX (cells starting with `=` are neutralised).
-3. **Marketing (staff `linh.bt@…`, manager `minh.nd@…`)**: `POST /marketing/drafts` with "deptpilot tốt nhất, tiết kiệm 50%" → violations `PRODUCT_CASING`, `BANNED_PHRASE`, `MISSING_DISCLAIMER` with positions. A clean draft → submit → manager approves with the `body_hash` → schedule → beat publishes it to `GET /marketing/feed` within a minute.
+1. **HR (any employee, e.g. `khanh.vt`; HR manager `cuong.lv`)**: ask "Tôi còn mấy ngày phép?" → balance; a policy question → answer with a `[C1]` citation. The two seeded leave policies disagree (12 vs 14 days), so that question returns "đang được xác minh" and HR gets a review item. "Cho tôi nghỉ 28/12 đến 29/12" → confirmation card → HR manager approves → balance drops.
+2. **Accounting (any employee uploads, accountant `giang.hm` reviews)**: upload a generated invoice (`eval/generators/invoices.py`) → OCR + extraction → flags such as `TOTAL_MISMATCH` block approval; fix the field, approve with the shown `fields_hash`, export CSV/XLSX (cells starting with `=` are neutralised).
+3. **Marketing (staff `linh.bt`, manager `minh.nd`)**: `POST /marketing/drafts` with "deptpilot tốt nhất, tiết kiệm 50%" → violations `PRODUCT_CASING`, `BANNED_PHRASE`, `MISSING_DISCLAIMER` with positions. A clean draft → submit → manager approves with the `body_hash` → schedule → beat publishes it to `GET /marketing/feed` within a minute.
 4. **Security**: an HR user opening a marketing draft or an invoice gets 403/404; `GET /audit/verify` reports the chain intact.
 5. **Observability**: Grafana → *DeptPilot · Agent & approvals* shows tool calls and pending approvals; Explore → Loki → `{service="api"} |= "<request id>"` shows every line of one request.
 
@@ -155,7 +155,7 @@ make check    # ruff, mypy, import-linter, vendor-SDK boundary, pytest, dashboar
 
 ## Known limitations
 
-- **Dashboard** is covered by three Playwright flows, not by visual or accessibility tests.
+- **Dashboard** is covered by eight Playwright tests (verified on a fresh clone with `make env`, `up`, `seed`, `e2e`), not by visual or accessibility tests.
 - **Synthetic, single-layout data.** Every dataset is generated (one invoice layout, template-based HR questions), so the numbers say nothing about real documents.
 - **Retrieval uses `FakeEmbedding`** (hashed words) in every reported run; `EMBEDDING_PROVIDER=sentence_transformers` is implemented but not measured.
 - **Real-model run is small**: one model (Qwen 3.5 9B), one run, judged by itself. It went through OpenRouter for measurement; it is not the self-hosted setup.
