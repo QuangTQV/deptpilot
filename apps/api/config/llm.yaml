@@ -1,0 +1,38 @@
+# Task -> ordered provider chain (first healthy one wins). Sensitive data may only go
+# to providers marked `local: true` (spec 4.7); otherwise SensitiveDataRoutingError.
+providers:
+  fake:
+    type: fake
+    local: true
+  local:
+    type: openai_compat
+    local: true
+    base_url_env: LOCAL_LLM_BASE_URL
+    api_key_env: LOCAL_LLM_API_KEY
+    model_env: LOCAL_LLM_MODEL
+    extra_body_env: LOCAL_LLM_EXTRA_BODY
+    model: qwen2.5-7b-instruct
+  remote:
+    type: openai_compat
+    local: false
+    base_url_env: REMOTE_LLM_BASE_URL
+    api_key_env: REMOTE_LLM_API_KEY
+    model_env: REMOTE_LLM_MODEL
+    extra_body_env: REMOTE_LLM_EXTRA_BODY
+    model: gpt-4o-mini
+
+# LLM_PROVIDER_CHAIN (comma separated) overrides every task's chain, e.g. "local,remote".
+tasks:
+  chat_default: [fake]
+  rag_answer: [fake]
+  invoice_extraction: [fake]
+  marketing_draft: [fake]
+  report_narrative: [fake]
+
+retry:
+  attempts: 3
+  base_delay_s: 0.5
+  max_delay_s: 4.0
+circuit_breaker:
+  failure_threshold: 3
+  open_seconds: 30

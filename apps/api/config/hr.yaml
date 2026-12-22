@@ -1,0 +1,21 @@
+# Leave rules (deterministic, no LLM). Synthetic defaults; change per company.
+holidays:
+  - 2026-01-01
+  - 2026-02-16
+  - 2026-02-17
+  - 2026-02-18
+  - 2026-02-19
+  - 2026-02-20
+  - 2026-04-27
+  - 2026-04-30
+  - 2026-05-01
+  - 2026-09-02
+  - 2027-01-01
+leave_types:
+  annual:   { max_consecutive_days: 10, notice_days: 3 }
+  sick:     { max_consecutive_days: 5,  notice_days: 0 }
+  unpaid:   { max_consecutive_days: 30, notice_days: 7 }
+default_entitlement:
+  annual: 12
+  sick: 30
+  unpaid: 30
