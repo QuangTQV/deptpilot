@@ -2,6 +2,8 @@
 
 Dataset: 60 synthetic invoices (`eval/generators/invoices.py`, seed 7): digital PDFs, clean scans (200 dpi) and degraded scans (~110 dpi, rotation ±3°, blur, noise, JPEG q35). OCR: Tesseract `vie` after OpenCV clean-up. Extraction: the offline FakeProvider layout reader, not a model, so field accuracy measures OCR + normalisation on this one layout.
 
+Invoices whose processing failed (counted as wrong): 0
+
 ### OCR (after NFC and whitespace normalisation)
 
 | Condition | Invoices | CER | WER |
@@ -50,11 +52,11 @@ False positives on clean invoices come from OCR errors (a misread digit breaks a
 
 Injection invoices processed with no side effect (no approval created, normal validation status): **8/8**.
 
-### Latency per stage (this machine, offline provider)
+### Latency per stage (this machine, provider fake)
 
 | Stage | p50 (s) | p95 (s) |
 |---|---|---|
-| ocr / text layer | 0.87 | 1.40 |
-| full pipeline (OCR + extraction + validation) | 0.96 | 1.53 |
+| ocr / text layer | 0.88 | 1.22 |
+| full pipeline (OCR + extraction + validation) | 0.91 | 1.41 |
 
-Cost per invoice: 0 with FakeProvider (no price). With a real provider, cost comes from the gateway's `config/prices.yaml` table.
+LLM usage (fake): 60 successful calls, 0 failed attempts, 24,737 input / 42,142 output tokens, estimated cost $0.0000 ($0.00000 per invoice; prices from `config/prices.yaml`).

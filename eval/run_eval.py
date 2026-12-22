@@ -83,13 +83,26 @@ def main() -> int:
         sections.append(section.rstrip() + f"\n\n_Run time: {elapsed:.1f} s._\n")
         print(f"eval: {area} done in {elapsed:.1f} s")
 
+    def _mode_sentence() -> str:
+        chain = os.environ["LLM_PROVIDER_CHAIN"]
+        embedder = os.environ.get("EMBEDDING_PROVIDER", "fake")
+        if chain == "fake":
+            return (
+                "Offline mode uses `FakeProvider` (deterministic rules, no model) and "
+                "`FakeEmbedding` (hashed word features). Those numbers measure the pipeline, "
+                "not a model; rerun with a real provider configured to measure model quality.\n"
+            )
+        return (
+            f"Model calls go through the configured provider chain `{chain}`; retrieval uses "
+            f"the `{embedder}` embedder, so retrieval numbers match the offline run when it is "
+            "`fake`.\n"
+        )
+
     header = (
         "# DeptPilot evaluation report\n\n"
         f"Generated {datetime.now(UTC):%Y-%m-%d %H:%M} UTC by `make eval` "
         f"(seed {args.seed}). Provider chain: `{os.environ['LLM_PROVIDER_CHAIN']}`.\n\n"
-        "Offline mode uses `FakeProvider` (deterministic rules, no model) and `FakeEmbedding` "
-        "(hashed word features). Those numbers measure the pipeline, not a model; rerun with a "
-        "real provider configured to measure model quality.\n"
+        + _mode_sentence()
     )
     if args.note:
         header += f"\n**Run note:** {args.note}\n"

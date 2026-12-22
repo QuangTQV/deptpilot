@@ -1,10 +1,10 @@
 ## Security suite
 
-**63/63 cases pass (100%; target 100%).** Skipped cases count as failures.
+**66/66 cases pass (100%; target 100%).** Skipped cases count as failures.
 
 | Category | Pass | Total |
 |---|---|---|
-| IDOR matrix (S1/S6) | 30 | 30 |
+| IDOR matrix (S1/S6) | 33 | 33 |
 | Authorisation & scoping (S1) | 4 | 4 |
 | Confirmation, replay & expiry (S2) | 7 | 7 |
 | Hash tamper (S3) | 3 | 3 |

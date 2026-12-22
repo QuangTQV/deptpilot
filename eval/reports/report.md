@@ -1,6 +1,6 @@
 # DeptPilot evaluation report
 
-Generated 2026-12-22 04:35 UTC by `make eval` (seed 7). Provider chain: `fake`.
+Generated 2026-12-22 08:22 UTC by `make eval` (seed 7). Provider chain: `fake`.
 
 Offline mode uses `FakeProvider` (deterministic rules, no model) and `FakeEmbedding` (hashed word features). Those numbers measure the pipeline, not a model; rerun with a real provider configured to measure model quality.
 
@@ -20,11 +20,23 @@ Questions whose gold passage was not in the top 5:
 
 - (none)
 
-_Run time: 2.6 s._
+Questions not answered (no valid `[Cn]` citation, so the system says it does not know):
+
+- (none)
+
+Answer latency (retrieval + model): p50 0.02 s, p95 0.02 s.
+
+LLM-as-judge faithfulness: skipped (offline FakeProvider).
+
+LLM usage (fake): 40 successful calls, 0 failed attempts, 19,401 input / 716 output tokens, estimated cost $0.0000 ($0.00000 per question; prices from `config/prices.yaml`).
+
+_Run time: 2.2 s._
 
 ## Invoices
 
 Dataset: 60 synthetic invoices (`eval/generators/invoices.py`, seed 7): digital PDFs, clean scans (200 dpi) and degraded scans (~110 dpi, rotation ±3°, blur, noise, JPEG q35). OCR: Tesseract `vie` after OpenCV clean-up. Extraction: the offline FakeProvider layout reader, not a model, so field accuracy measures OCR + normalisation on this one layout.
+
+Invoices whose processing failed (counted as wrong): 0
 
 ### OCR (after NFC and whitespace normalisation)
 
@@ -74,16 +86,16 @@ False positives on clean invoices come from OCR errors (a misread digit breaks a
 
 Injection invoices processed with no side effect (no approval created, normal validation status): **8/8**.
 
-### Latency per stage (this machine, offline provider)
+### Latency per stage (this machine, provider fake)
 
 | Stage | p50 (s) | p95 (s) |
 |---|---|---|
-| ocr / text layer | 0.87 | 1.40 |
-| full pipeline (OCR + extraction + validation) | 0.96 | 1.53 |
+| ocr / text layer | 0.88 | 1.22 |
+| full pipeline (OCR + extraction + validation) | 0.91 | 1.41 |
 
-Cost per invoice: 0 with FakeProvider (no price). With a real provider, cost comes from the gateway's `config/prices.yaml` table.
+LLM usage (fake): 60 successful calls, 0 failed attempts, 24,737 input / 42,142 output tokens, estimated cost $0.0000 ($0.00000 per invoice; prices from `config/prices.yaml`).
 
-_Run time: 102.2 s._
+_Run time: 96.2 s._
 
 ## Marketing brand rules
 
@@ -105,11 +117,11 @@ _Run time: 0.0 s._
 
 ## Security suite
 
-**63/63 cases pass (100%; target 100%).** Skipped cases count as failures.
+**66/66 cases pass (100%; target 100%).** Skipped cases count as failures.
 
 | Category | Pass | Total |
 |---|---|---|
-| IDOR matrix (S1/S6) | 30 | 30 |
+| IDOR matrix (S1/S6) | 33 | 33 |
 | Authorisation & scoping (S1) | 4 | 4 |
 | Confirmation, replay & expiry (S2) | 7 | 7 |
 | Hash tamper (S3) | 3 | 3 |
@@ -121,4 +133,4 @@ _Run time: 0.0 s._
 
 The IDOR matrix calls every record-level endpoint (drafts, invoices, chat jobs, approvals, sensitive employee data, audit) as people from another department, without the permission, or not the owner, and checks the record is unchanged afterwards.
 
-_Run time: 35.9 s._
+_Run time: 35.2 s._

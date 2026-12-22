@@ -2,7 +2,7 @@
 
 Generated 2026-12-22 08:19 UTC by `make eval` (seed 7). Provider chain: `local`.
 
-Offline mode uses `FakeProvider` (deterministic rules, no model) and `FakeEmbedding` (hashed word features). Those numbers measure the pipeline, not a model; rerun with a real provider configured to measure model quality.
+Model calls go through the configured provider chain `local`; retrieval uses the `fake` embedder, so retrieval numbers match the offline run when it is `fake`.
 
 **Run note:** Provider chain local = OpenRouter qwen/qwen3.5-9b, reasoning disabled (LOCAL_LLM_EXTRA_BODY). Measurement only: the OpenRouter endpoint was configured as the local provider so that tasks marked sensitive (invoice extraction) could run; all data is synthetic. A real deployment must keep sensitive tasks on a self-hosted model.
 

@@ -13,3 +13,13 @@ Dataset: 12 synthetic policy documents, 40 questions with a gold source passage 
 Questions whose gold passage was not in the top 5:
 
 - (none)
+
+Questions not answered (no valid `[Cn]` citation, so the system says it does not know):
+
+- (none)
+
+Answer latency (retrieval + model): p50 0.02 s, p95 0.02 s.
+
+LLM-as-judge faithfulness: skipped (offline FakeProvider).
+
+LLM usage (fake): 40 successful calls, 0 failed attempts, 19,401 input / 716 output tokens, estimated cost $0.0000 ($0.00000 per question; prices from `config/prices.yaml`).

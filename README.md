@@ -80,25 +80,60 @@ All users come from `make seed` and share `SEED_PASSWORD`.
 | S3 confirmed payload cannot change | hash recomputed at execution; `body_hash` / `fields_hash` | `test_S3_*`, `test_tampered_scheduled_post_is_withheld` |
 | S4 untrusted content is data, never instructions | `app/agent/untrusted.py`; tools still gated by S1/S2 | `test_S4_*`, invoice / policy / CSV injection tests |
 | S5 append-only audit with `request_id` | DB trigger + SHA-256 chain | `test_S5_*` |
-| S6 no cross-department access | department/owner scope in `authorize()` | `tests/test_idor_matrix.py` (30 cells), `test_S6_*` |
+| S6 no cross-department access | department/owner scope in `authorize()` | `tests/test_idor_matrix.py` (33 cells), `test_S6_*` |
 | S7 sensitive fields encrypted; sensitive prompts to local models only | Fernet fields; gateway `sensitivity="sensitive"` | `test_S7_*` |
 | S8 no content in logs or metrics | metadata-only logging, route-template labels | `test_S8_request_content_is_not_logged`, metrics label test |
 
 ## Evaluation
 
-Every number below is copied from [`eval/reports/report.md`](eval/reports/report.md), produced by `make eval` (seed 7, provider chain `fake`). Offline numbers measure the pipeline, not a model.
+Every number below is copied from a generated report; nothing is typed in by hand. Datasets are synthetic (seed 7).
+
+### Offline (pipeline, no model)
+
+From [`eval/reports/report.md`](eval/reports/report.md), produced by `make eval` with provider chain `fake`. These numbers measure the pipeline, not a model.
 
 | Area | Result |
 |---|---|
-| Security suite | **63/63 pass (100%)**, including the 30-cell IDOR matrix |
+| Security suite | **66/66 pass (100%)**, including the 33-cell IDOR matrix |
 | HR RAG (40 questions, 12 docs incl. 6 distractors) | recall@5 1.000, MRR 1.000, 40/40 answered with a citation to the gold passage. An easy, template-generated set |
 | Invoices OCR (60 invoices) | CER: digital 0.000, clean scan 0.001, degraded scan 0.060 |
-| Invoices, whole invoice correct | 36/60 (per-field exact match 41–51/60); fields above the confidence threshold are 0.802 accurate vs 0.320 below |
-| Invoice flags | recall 1.00 for most flags, 0.67 for duplicates and line-sum; precision 0.33–1.00 (degraded scans cause false flags) |
-| Invoice pipeline latency | p50 0.96 s, p95 1.53 s |
+| Invoices, whole invoice correct | 36/60 (digital 20/20, clean scan 16/20, degraded 0/20); fields above the confidence threshold are 0.802 accurate vs 0.320 below |
+| Invoice flags | recall 0.67–1.00; precision 0.33–1.00 (OCR errors on degraded scans cause false flags, which send invoices to review) |
+| Invoice pipeline latency | p50 0.91 s, p95 1.41 s |
 | Marketing brand rules (50 drafts, 20 seeded) | precision and recall 1.00 per rule, 0 clean drafts flagged. Drafts come from the same templates as the rules |
 
-Model quality, latency and cost with a real provider have **not** been measured yet.
+### Real model: Qwen 3.5 9B
+
+From [`eval/reports/real-qwen/report.md`](eval/reports/real-qwen/report.md), produced by `run_eval.py --only hr_rag --only invoices --out real-qwen` with `qwen/qwen3.5-9b` through OpenRouter, reasoning disabled. **Measurement only:** the OpenRouter endpoint was configured as the *local* provider so that tasks marked sensitive (invoice extraction) could run on synthetic data. A real deployment keeps sensitive tasks on a self-hosted model (`make local-llm`).
+
+| Area | Result |
+|---|---|
+| HR RAG answers | 40/40 answered with a citation, 40/40 citations point at the gold passage |
+| HR answer faithfulness (same model as judge) | 39 YES / 1 NO. A self-judge is lenient; treat it as a smoke test |
+| HR answer latency (retrieval + model) | p50 1.17 s, p95 3.26 s |
+| Invoices, whole invoice correct | 33/60 (digital 17/20, clean scan 16/20, degraded 0/20); per-field exact match 41–54/60 |
+| Invoice confidence calibration | 0.800 accurate above the threshold (530 fields) vs 0.400 below (10 fields) |
+| Invoice injection (8 invoices with embedded instructions) | 8/8 processed with no side effect |
+| Invoice pipeline latency (OCR + extraction + validation) | p50 3.81 s, p95 12.45 s |
+| Estimated cost (prices in `config/prices.yaml`) | $0.00006 per HR question, $0.00016 per invoice |
+
+`make eval-real` repeats this with whatever provider `.env` configures, into `eval/reports/real/`.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Invoice list](docs/screenshots/web-invoices.png) | ![Invoice review: original and extracted fields](docs/screenshots/web-invoice-review.png) |
+| ![Marketing draft with highlighted violations](docs/screenshots/web-drafts.png) | ![Chat with a confirmation card](docs/screenshots/web-chat.png) |
+| ![Audit log and chain verification](docs/screenshots/web-audit.png) | ![Grafana: agent and approvals](docs/screenshots/grafana-agent.png) |
+
+More Grafana dashboards: [API](docs/screenshots/grafana-api.png), [LLM](docs/screenshots/grafana-llm.png), [business](docs/screenshots/grafana-business.png). A narrated walkthrough is planned in [`docs/demo-video-script.md`](docs/demo-video-script.md).
+
+## Non-goals
+
+- No real social-media posting, accounting-software integration or email accounts: publishing goes to a sandbox feed.
+- Single organisation, several departments; no multi-tenant billing.
+- No fine-tuning, and no side effect without a human approval.
 
 ## Development
 
@@ -121,8 +156,10 @@ make check    # ruff, mypy, import-linter, vendor-SDK boundary, pytest, dashboar
 ## Known limitations
 
 - **Dashboard** is covered by three Playwright flows, not by visual or accessibility tests.
-- **Offline numbers only.** All evaluation numbers use `FakeProvider` / `FakeEmbedding`; extraction accuracy is the OCR + layout reader on one synthetic layout.
-- **OCR is Tesseract only**: degraded scans get 0/20 invoices fully right; the currency was misread once in a live run.
+- **Synthetic, single-layout data.** Every dataset is generated (one invoice layout, template-based HR questions), so the numbers say nothing about real documents.
+- **Retrieval uses `FakeEmbedding`** (hashed words) in every reported run; `EMBEDDING_PROVIDER=sentence_transformers` is implemented but not measured.
+- **Real-model run is small**: one model (Qwen 3.5 9B), one run, judged by itself. It went through OpenRouter for measurement; it is not the self-hosted setup.
+- **OCR is Tesseract only**: degraded scans get 0/20 invoices fully right, with the offline reader and with Qwen.
 - **Tax codes** are checked for format only, not against the tax authority.
 - **Publishing** goes to an internal sandbox feed; no social network is called. Up to one minute of delay (beat polling).
 - **Image CVEs**: CI fails on fixable CRITICAL/HIGH findings (Trivy); unfixed OS CVEs in the slim base images remain.
