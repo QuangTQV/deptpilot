@@ -131,7 +131,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "approvals_pending",
+          "expr": "max(approvals_pending)",
           "legendFormat": "pending"
         }
       ]
@@ -169,7 +169,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "approvals_oldest_pending_seconds",
+          "expr": "max(approvals_oldest_pending_seconds)",
           "legendFormat": "age"
         }
       ]
@@ -207,7 +207,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "queue_depth",
+          "expr": "max(queue_depth)",
           "legendFormat": "queued jobs"
         }
       ]

@@ -46,7 +46,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "invoices_by_status",
+          "expr": "max by (status) (invoices_by_status)",
           "legendFormat": "{{status}}"
         }
       ]
@@ -122,7 +122,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "drafts_by_status",
+          "expr": "max by (status) (drafts_by_status)",
           "legendFormat": "{{status}}"
         }
       ]

@@ -162,18 +162,18 @@ AGENT = dashboard(
             12,
             0,
         ),
-        panel(3, "Pending approvals", [("approvals_pending", "pending")], 0, 8, kind="stat", w=6),
+        panel(3, "Pending approvals", [("max(approvals_pending)", "pending")], 0, 8, kind="stat", w=6),
         panel(
             4,
             "Oldest pending approval",
-            [("approvals_oldest_pending_seconds", "age")],
+            [("max(approvals_oldest_pending_seconds)", "age")],
             6,
             8,
             kind="stat",
             unit="s",
             w=6,
         ),
-        panel(5, "Queue depth", [("queue_depth", "queued jobs")], 12, 8, w=12),
+        panel(5, "Queue depth", [("max(queue_depth)", "queued jobs")], 12, 8, w=12),
         panel(
             6,
             "Approval transitions / min",
@@ -190,7 +190,7 @@ BUSINESS = dashboard(
     "DeptPilot · Business",
     [
         panel(
-            1, "Invoices by status", [("invoices_by_status", "{{status}}")], 0, 0, kind="bargauge"
+            1, "Invoices by status", [("max by (status) (invoices_by_status)", "{{status}}")], 0, 0, kind="bargauge"
         ),
         panel(
             2,
@@ -199,7 +199,7 @@ BUSINESS = dashboard(
             12,
             0,
         ),
-        panel(3, "Drafts by status", [("drafts_by_status", "{{status}}")], 0, 8, kind="bargauge"),
+        panel(3, "Drafts by status", [("max by (status) (drafts_by_status)", "{{status}}")], 0, 8, kind="bargauge"),
         panel(
             4,
             "Draft validations / h by result",

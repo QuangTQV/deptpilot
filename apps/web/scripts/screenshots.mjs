@@ -9,7 +9,8 @@ const WEB = process.env.BASE_URL ?? `http://127.0.0.1:${process.env.WEB_PORT ?? 
 const GRAFANA = `http://127.0.0.1:${process.env.GRAFANA_PORT ?? 3001}`;
 mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch();
+// Full Chromium (not the headless shell) so the invoice PDF renders in its viewer.
+const browser = await chromium.launch({ channel: "chromium" });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 
 async function login(email) {
@@ -40,8 +41,25 @@ if (await first.count()) {
   console.log("wrote web-invoice-review.png");
 }
 await login("minh.nd@deptpilot.example.com"); // marketing manager
-await shot(`${WEB}/approvals`, "web-approvals.png");
 await shot(`${WEB}/drafts`, "web-drafts.png");
+
+// Chat: a balance question, then a leave request that stops at a confirmation card (left
+// unconfirmed; the approval expires on its own after 15 minutes).
+await login("an.nv@deptpilot.example.com"); // HR employee
+await page.goto(`${WEB}/chat`);
+await page.getByLabel("Tin nhắn").fill("Tôi còn mấy ngày phép?");
+await page.getByRole("button", { name: "Gửi" }).click();
+await page.getByText(/còn lại/).waitFor({ timeout: 30_000 });
+const d = new Date();
+d.setDate(d.getDate() + 40);
+while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1);
+const day = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+await page.getByLabel("Tin nhắn").fill(`Cho tôi nghỉ ngày ${day} vì việc gia đình`);
+await page.getByRole("button", { name: "Gửi" }).click();
+await page.getByTestId("chat-approval").last().waitFor({ timeout: 30_000 });
+await page.waitForTimeout(800);
+await page.screenshot({ path: path.join(OUT, "web-chat.png") });
+console.log("wrote web-chat.png");
 await login("admin@deptpilot.example.com");
 await shot(`${WEB}/audit`, "web-audit.png");
 
