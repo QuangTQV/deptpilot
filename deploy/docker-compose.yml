@@ -158,6 +158,22 @@ services:
     restart: unless-stopped
     stop_grace_period: 10s
 
+  # Optional local model (spec 4.7): `make local-llm`, then
+  # `docker compose exec ollama ollama pull qwen2.5:7b-instruct` and set
+  # LLM_PROVIDER_CHAIN=local, LOCAL_LLM_BASE_URL=http://ollama:11434/v1,
+  # LOCAL_LLM_MODEL=qwen2.5:7b-instruct in .env. Data marked sensitive may only go here.
+  ollama:
+    image: ollama/ollama:0.11.4
+    profiles: ["local-llm"]
+    volumes:
+      - ollamadata:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
   # ---- observability (spec 4.10): Prometheus, Grafana, Loki, Alloy ----
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -241,3 +257,4 @@ volumes:
   promdata:
   lokidata:
   grafanadata:
+  ollamadata:

@@ -71,6 +71,8 @@ def database() -> bool:
     if "ok" not in _DB_STATE:
         _DB_STATE["ok"] = asyncio.run(_prepare_database())
     if not _DB_STATE["ok"]:
+        if os.environ.get("TESTS_REQUIRE_DB") == "1":
+            pytest.fail("PostgreSQL for tests is not reachable (TESTS_REQUIRE_DB=1)")
         pytest.skip("PostgreSQL for tests is not reachable")
     return True
 

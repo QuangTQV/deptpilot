@@ -26,6 +26,7 @@ jobs:
           --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 3s --health-retries 10
     env:
       TEST_DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/deptpilot_test
+      TESTS_REQUIRE_DB: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -45,12 +46,107 @@ jobs:
       - name: migrations render
         run: uv run alembic upgrade head --sql > /dev/null
 
+  # Offline evaluation smoke (FakeProvider): the pipeline still meets its own targets.
+  eval:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://ci:ci@localhost:5432/deptpilot_eval
+      TESTS_REQUIRE_DB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-vie
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.8.3"
+      - run: uv sync --frozen --python 3.12
+      - name: make eval (fake provider)
+        run: uv run python ../../eval/run_eval.py --out ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-report
+          path: eval/reports/ci/
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+
+  # Build both images and fail on fixable CRITICAL/HIGH CVEs.
   docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: build api image
-        run: docker build -t deptpilot-api:${{ github.sha }} apps/api
+        run: docker build -t deptpilot-api:ci apps/api
+      - name: build web image
+        run: docker build -t deptpilot-web:ci apps/web
+      # Trivy from its pinned image (no third-party action in the pipeline).
+      - name: trivy scan
+        run: |
+          for image in deptpilot-api:ci deptpilot-web:ci; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.65.0 \
+              image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 "$image"
+          done
+
+  # Full stack + Playwright smoke (spec 10).
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [api, web]
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/make_ci_env.py
+      - name: start stack
+        run: make up
+      - name: seed demo data
+        run: make seed
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+        working-directory: apps/web
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: playwright smoke
+        working-directory: apps/web
+        run: |
+          set -a; . ../../.env; set +a
+          npm run e2e
+      - name: stack logs on failure
+        if: failure()
+        run: docker compose --env-file .env -f deploy/docker-compose.yml logs --tail 200 api worker web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: apps/web/playwright-report/
 
   secrets:
     runs-on: ubuntu-latest

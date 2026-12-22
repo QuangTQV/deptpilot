@@ -1,7 +1,10 @@
 COMPOSE = docker compose --env-file .env -f deploy/docker-compose.yml
 API = cd apps/api &&
 
-.PHONY: up down logs ps migrate seed verify-audit test eval lint typecheck imports vendor-check check
+.PHONY: env web-check e2e eval-real local-llm up down logs ps migrate seed verify-audit test eval lint typecheck imports vendor-check check
+
+env:           ## Create .env from .env.example with random secrets (refuses to overwrite)
+	python3 scripts/make_ci_env.py
 
 up:            ## Build and start the stack
 	$(COMPOSE) up -d --build --wait
@@ -48,4 +51,19 @@ imports:
 vendor-check:
 	python3 scripts/check_vendor_imports.py
 
-check: lint typecheck imports vendor-check test  ## Everything CI runs
+check: lint typecheck imports vendor-check test web-check  ## Everything CI runs (except e2e)
+
+web-check:     ## Lint, type-check and build the dashboard
+	cd apps/web && npm ci && npm run lint && npm run typecheck && npm run build
+
+e2e:           ## Playwright smoke against the running stack (needs `make up` and `make seed`)
+	set -a && . ./.env && set +a && cd apps/web && npx playwright install chromium && npm run e2e
+
+# Same evaluation with the provider configured in .env; writes eval/reports/real/.
+eval-real:
+	set -a && . ./.env && set +a && cd apps/api && \
+	DATABASE_URL="postgresql+asyncpg://$$POSTGRES_USER:$$POSTGRES_PASSWORD@localhost:$${POSTGRES_PORT:-5434}/deptpilot_eval" \
+	uv run python ../../eval/run_eval.py --only hr_rag --only invoices --out real
+
+local-llm:     ## Start the optional Ollama container
+	$(COMPOSE) --profile local-llm up -d ollama
