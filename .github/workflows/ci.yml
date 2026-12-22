@@ -136,8 +136,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.8.3"
       - name: invoice generator deps (used by the invoice smoke test)
-        run: uv sync --project apps/api --frozen
+        run: uv sync --project apps/api --frozen --python 3.12
       - run: npm ci
         working-directory: apps/web
       - run: npx playwright install --with-deps chromium
