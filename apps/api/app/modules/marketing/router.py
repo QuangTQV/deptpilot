@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -54,12 +54,22 @@ async def _tool(user: Principal, name: str, args: dict[str, Any]) -> dict[str, A
 
 
 @router.get("/drafts")
-async def list_drafts(user: Annotated[Principal, Depends(require("draft:read"))]) -> list[Any]:
+async def list_drafts(
+    user: Annotated[Principal, Depends(require("draft:read"))],
+    status: Annotated[str | None, Query(max_length=20)] = None,
+    before: Annotated[uuid.UUID | None, Query(description="Keyset cursor (id)")] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> dict[str, Any]:
     await enforce(user, "draft:read", await _scope("drafts"))
+    query = select(ContentDraft).order_by(ContentDraft.id.desc()).limit(limit)
+    if status:
+        query = query.where(ContentDraft.status == status)
+    if before:
+        query = query.where(ContentDraft.id < before)
     async with get_sessionmaker()() as session:
-        rows = (await session.scalars(
-            select(ContentDraft).order_by(ContentDraft.created_at.desc()).limit(200))).all()
-    return [_out(d) for d in rows]
+        rows = (await session.scalars(query)).all()
+    return {"items": [_out(d) for d in rows],
+            "next_cursor": str(rows[-1].id) if len(rows) == limit else None}
 
 
 class DraftIn(BaseModel):

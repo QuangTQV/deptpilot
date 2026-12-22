@@ -235,3 +235,17 @@ def _uuid(value: str):  # type: ignore[no-untyped-def]
     import uuid
 
     return uuid.UUID(value)
+
+
+def test_draft_list_is_keyset_paginated(client, make_user) -> None:  # type: ignore[no-untyped-def]
+    make_user("MARKETING", "staff", "pager@example.com")
+    login(client, "pager@example.com")
+    for _ in range(3):
+        _draft(client)
+    first = client.get("/marketing/drafts", params={"limit": 2}).json()
+    assert len(first["items"]) == 2 and first["next_cursor"]
+    rest = client.get("/marketing/drafts",
+                      params={"limit": 2, "before": first["next_cursor"]}).json()
+    assert len(rest["items"]) == 1 and rest["next_cursor"] is None
+    ids = {d["id"] for d in first["items"]} | {d["id"] for d in rest["items"]}
+    assert len(ids) == 3

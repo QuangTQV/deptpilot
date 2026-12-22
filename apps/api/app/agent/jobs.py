@@ -179,3 +179,37 @@ async def _deliver(
         for pair in (("✅ Xác nhận", f"ap:{approval_id}:y"), ("✖️ Hủy", f"ap:{approval_id}:n"))
     ]
     await notify_user(user_id, text, buttons or None)
+
+
+QUEUED_GRACE_S = 120
+RUNNING_LIMIT_S = 15 * 60
+
+
+async def recover_stale(now: datetime | None = None) -> dict[str, int]:
+    """Beat job. A job still ``queued`` after the grace period lost its broker message
+    (worker or Redis was down): send it again; the claim in ``process_job`` keeps it
+    single-run. A job ``running`` far past the time budget belonged to a worker that died
+    mid-run: it may already have created approvals, so it is failed, not re-run."""
+    from datetime import timedelta
+
+    from app.core import audit, queue
+
+    now = now or datetime.now(UTC)
+    async with get_sessionmaker()() as session, session.begin():
+        queued = list((await session.scalars(
+            select(AgentJob.id).where(
+                AgentJob.status == "queued",
+                AgentJob.created_at < now - timedelta(seconds=QUEUED_GRACE_S),
+            ).limit(100))).all())
+        dead = list((await session.scalars(
+            update(AgentJob)
+            .where(AgentJob.status == "running",
+                   AgentJob.started_at < now - timedelta(seconds=RUNNING_LIMIT_S))
+            .values(status="failed", error="worker_lost", finished_at=now)
+            .returning(AgentJob.id))).all())
+    for job_id in queued:
+        queue.send("deptpilot.run_agent_job", [str(job_id)])
+    if queued or dead:
+        await audit.record("job.recover", resource_type="agent_job", decision="allow",
+                           details={"requeued": len(queued), "failed": len(dead)})
+    return {"requeued": len(queued), "failed": len(dead)}

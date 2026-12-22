@@ -21,6 +21,7 @@ celery.conf.update(
     worker_hijack_root_logger=False,
     beat_schedule={
         "publish-due-posts": {"task": "deptpilot.publish_due_posts", "schedule": 60.0},
+        "recover-stale-jobs": {"task": "deptpilot.recover_stale_jobs", "schedule": 120.0},
     },
 )
 configure_logging(settings.log_level)
@@ -107,5 +108,15 @@ def publish_due_posts() -> None:
 
     async def _run() -> None:
         await service.publish_due()
+
+    run_async(_run)
+
+
+@celery.task(name="deptpilot.recover_stale_jobs")
+def recover_stale_jobs() -> None:
+    from app.agent.jobs import recover_stale
+
+    async def _run() -> None:
+        await recover_stale()
 
     run_async(_run)
