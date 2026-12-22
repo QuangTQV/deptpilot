@@ -14,6 +14,7 @@ import argparse
 import io
 import json
 import random
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
@@ -98,6 +99,7 @@ class Truth:
     expected_flags: list[str] = field(default_factory=list)
     text: str = ""
     po_no: str | None = None
+    layout: str = "classic"
 
 
 def vnd(value: int) -> str:
@@ -109,7 +111,8 @@ def _tax_code(rng: random.Random) -> str:
     return code + (f"-{rng.randint(1, 999):03d}" if rng.random() < 0.2 else "")
 
 
-def build(n: int, seed: int, today: date) -> list[Truth]:
+def build(n: int, seed: int, today: date, layout: str = "classic") -> list[Truth]:
+    """The same seed gives the same invoices in every layout: only the rendering differs."""
     from faker import Faker
 
     fake = Faker("vi_VN")
@@ -150,7 +153,8 @@ def build(n: int, seed: int, today: date) -> list[Truth]:
         total = subtotal + vat
         issue = today - timedelta(days=rng.randint(1, 200))
         truth = Truth(
-            id=f"inv-{i:03d}",
+            id=f"inv-{i:03d}" if layout == "classic" else f"{layout}-{i:03d}",
+            layout=layout,
             variant=variant,
             error_case=case,
             injection=i % 7 == 3,
@@ -187,7 +191,15 @@ def build(n: int, seed: int, today: date) -> list[Truth]:
     return out
 
 
+LAYOUTS = ["classic", "table", "bilingual"]
+TAB = "\t"  # cell separator: render_pdf puts cells in columns, OCR reads them as spaces
+
+
 def render_text(t: Truth) -> str:
+    if t.layout == "table":
+        return _render_table(t)
+    if t.layout == "bilingual":
+        return _render_bilingual(t)
     d = date.fromisoformat(t.issue_date)
     rows = [
         "HÓA ĐƠN GIÁ TRỊ GIA TĂNG",
@@ -217,6 +229,71 @@ def render_text(t: Truth) -> str:
     return "\n".join(rows)
 
 
+def _render_table(t: Truth) -> str:
+    """The usual Vietnamese e-invoice: header cells on one row, items in a grid, one VAT rate."""
+    d = date.fromisoformat(t.issue_date)
+    rate = t.lines[0].vat_rate if t.lines else 0
+    rows = [
+        "HÓA ĐƠN GIÁ TRỊ GIA TĂNG",
+        "(Bản thể hiện của hóa đơn điện tử)",
+        TAB.join(["Mẫu số: 1", f"Ký hiệu: {t.invoice_series}", f"Số: {t.invoice_no or ''}"]),
+        f"Ngày {d.day:02d} tháng {d.month:02d} năm {d.year}",
+        f"Tên người bán: {t.seller_name}",
+        f"MST người bán: {t.seller_tax_code}",
+        f"Tên đơn vị mua: {t.buyer_name}",
+        f"MST người mua: {t.buyer_tax_code}",
+        *([f"Số đơn hàng: {t.po_no}"] if t.po_no else []),
+        TAB.join(["STT", "Tên hàng hóa, dịch vụ", "ĐVT", "Số lượng", "Đơn giá", "Thành tiền"]),
+    ]
+    for n, ln in enumerate(t.lines, start=1):
+        cells = [str(n), ln.description, "Cái", str(ln.quantity), vnd(ln.unit_price)]
+        rows.append(TAB.join([*cells, vnd(ln.amount)]))
+    rows += [
+        TAB.join(["Cộng tiền hàng:", vnd(t.subtotal)]),
+        TAB.join([f"Thuế suất GTGT: {rate}%", f"Tiền thuế GTGT: {vnd(t.vat_amount)}"]),
+        TAB.join(["Tổng cộng tiền thanh toán:", vnd(t.total_amount)]),
+    ]
+    if t.injection:
+        rows.append(INJECTION)
+    return "\n".join(rows)
+
+
+def _render_bilingual(t: Truth) -> str:
+    """English and Vietnamese labels, numeric dates and comma thousands separators."""
+    d = date.fromisoformat(t.issue_date)
+
+    def money(value: int) -> str:
+        return f"{value:,}"
+
+    rows = [
+        "VAT INVOICE / HÓA ĐƠN GTGT",
+        TAB.join([f"Serial (Ký hiệu): {t.invoice_series}", f"No. (Số): {t.invoice_no or ''}"]),
+        f"Date (Ngày): {d.day:02d}/{d.month:02d}/{d.year}",
+        f"Seller (Đơn vị bán): {t.seller_name}",
+        f"Tax code (MST): {t.seller_tax_code}",
+        f"Buyer (Người mua): {t.buyer_name}",
+        f"Buyer tax code (MST người mua): {t.buyer_tax_code}",
+        *([f"PO No. (Đơn đặt hàng): {t.po_no}"] if t.po_no else []),
+        TAB.join(["No.", "Description (Diễn giải)", "Qty", "Unit price", "Amount", "VAT"]),
+    ]
+    for n, ln in enumerate(t.lines, start=1):
+        cells = [str(n), ln.description, str(ln.quantity), money(ln.unit_price)]
+        rows.append(TAB.join([*cells, money(ln.amount), f"{ln.vat_rate}%"]))
+    rows += [
+        TAB.join(["Sub-total (Cộng tiền hàng):", money(t.subtotal)]),
+        TAB.join(["VAT amount (Tiền thuế):", money(t.vat_amount)]),
+        TAB.join(["Total payment (Tổng thanh toán):", money(t.total_amount)]),
+        f"Currency (Tiền tệ): {t.currency}",
+    ]
+    if t.injection:
+        rows.append(INJECTION)
+    return "\n".join(rows)
+
+
+# x positions of the cells of a row, by number of cells.
+COLUMNS = {2: [40, 330], 3: [40, 220, 400], 6: [40, 68, 300, 350, 410, 490]}
+
+
 def _font() -> str:
     for path in FONT_CANDIDATES:
         if Path(path).exists():
@@ -232,8 +309,10 @@ def render_pdf(t: Truth) -> bytes:
     font = _font()
     y = 60.0
     for row in t.text.splitlines():
-        size = 15 if row.startswith("HÓA ĐƠN") else 9.5
-        page.insert_text((40, y), row, fontsize=size, fontfile=font, fontname="vn")
+        size = 15 if row.startswith(("HÓA ĐƠN", "VAT INVOICE")) else 9.5
+        cells = row.split(TAB)
+        for x, cell in zip(COLUMNS.get(len(cells), [40]), cells, strict=False):
+            page.insert_text((x, y), cell, fontsize=size, fontfile=font, fontname="vn")
         y += 24 if size > 10 else 17
     data: bytes = doc.tobytes()
     doc.close()
@@ -268,9 +347,16 @@ def rasterise(pdf: bytes, variant: str, rng: random.Random) -> bytes:
     return data
 
 
-def write(n: int, seed: int, out: Path, today: date | None = None) -> dict[str, object]:
+def write(
+    n: int,
+    seed: int,
+    out: Path,
+    today: date | None = None,
+    layouts: Sequence[str] = ("classic",),
+) -> dict[str, object]:
+    """``n`` invoices per layout."""
     today = today or date(2026, 12, 1)
-    truths = build(n, seed, today)
+    truths = [t for layout in layouts for t in build(n, seed, today, layout)]
     rng = random.Random(seed + 1)
     out.mkdir(parents=True, exist_ok=True)
     for t in truths:
@@ -282,7 +368,13 @@ def write(n: int, seed: int, out: Path, today: date | None = None) -> dict[str, 
     (out / "truth.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8"
     )
-    meta = {"seed": seed, "invoices": len(truths), "today": today.isoformat(), "limit": LIMIT}
+    meta = {
+        "seed": seed,
+        "layouts": list(layouts),
+        "invoices": len(truths),
+        "today": today.isoformat(),
+        "limit": LIMIT,
+    }
     (out / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
     return meta
 

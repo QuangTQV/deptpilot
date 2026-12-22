@@ -55,6 +55,7 @@ async def _mode(
         return {
             "id": truth["id"],
             "variant": truth["variant"],
+            "layout": truth.get("layout", "classic"),
             "wrong": wrong,
             "error": error,
             "seconds": round(seconds, 2),
@@ -69,11 +70,13 @@ def _report(results: list[dict[str, Any]], model: str, seed: int) -> str:
     from eval.generators import invoices as gen
 
     names = ["OCR text + page image" if r["vision"] else "OCR text only" for r in results]
+    layouts = list(dict.fromkeys(x["layout"] for x in results[0]["rows"]))
     out = [
         "# Invoice extraction: OCR text against OCR text + image",
         "",
-        f"Model `{model}`, {len(results[0]['rows'])} synthetic invoices, seed {seed} "
-        "(`eval/extraction_bench.py`). One run, temperature 0.",
+        f"Model `{model}`, {len(results[0]['rows'])} synthetic invoices, seed {seed}, layouts "
+        f"{', '.join(layouts)} (`eval/extraction_bench.py`). The same invoices are rendered in "
+        "every layout. One run, temperature 0.",
         "",
         "| Whole invoice correct | " + " | ".join(names) + " |",
         "|---|" + "---|" * len(names),
@@ -84,6 +87,18 @@ def _report(results: list[dict[str, Any]], model: str, seed: int) -> str:
             rows = [x for x in r["rows"] if variant in ("all", x["variant"])]
             cells.append(f"{sum(not x['wrong'] for x in rows)}/{len(rows)}")
         out.append(f"| {variant} | " + " | ".join(cells) + " |")
+    if len(layouts) > 1:
+        out += ["", "| Whole invoice correct, by layout | " + " | ".join(names) + " |"]
+        out.append("|---|" + "---|" * len(names))
+        for layout in layouts:
+            for variant in gen.VARIANTS:
+                cells = []
+                for r in results:
+                    rows = [
+                        x for x in r["rows"] if (x["layout"], x["variant"]) == (layout, variant)
+                    ]
+                    cells.append(f"{sum(not x['wrong'] for x in rows)}/{len(rows)}")
+                out.append(f"| {layout} · {variant} | " + " | ".join(cells) + " |")
     out += ["", "| Field errors | " + " | ".join(names) + " |", "|---|" + "---|" * len(names)]
     for name in FIELDS:
         cells = [str(sum(name in x["wrong"] for x in r["rows"])) for r in results]
@@ -112,13 +127,19 @@ def main() -> int:
     parser.add_argument("--n", type=int, default=60)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--concurrency", type=int, default=2)
+    parser.add_argument(
+        "--layouts", default="classic", help=f"comma separated, from {','.join(gen.LAYOUTS)}"
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     os.environ.setdefault("LLM_PROVIDER_CHAIN", "fake")
     os.environ.setdefault("OMP_THREAD_LIMIT", "1")  # one Tesseract thread per worker process
 
     with tempfile.TemporaryDirectory() as tmp:
-        gen.write(args.n, args.seed, Path(tmp))
+        layouts = [x for x in args.layouts.split(",") if x]
+        if unknown := set(layouts) - set(gen.LAYOUTS):
+            parser.error(f"unknown layout(s): {', '.join(sorted(unknown))}")
+        gen.write(args.n, args.seed, Path(tmp), layouts=layouts)
         truths = json.loads((Path(tmp) / "truth.json").read_text(encoding="utf-8"))
         with ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as pool:
             read = list(pool.map(_read, [f"{tmp}/{t['id']}.pdf" for t in truths]))

@@ -462,3 +462,17 @@ def test_page_images_reach_the_model_only_in_vision_mode(
     assert [b.type for b in blocks] == (["text", "image"] if vision else ["text"])
     assert ("untrusted data like the text" in (blocks[0].text or "")) is vision
     assert not request.tools
+
+
+@pytest.mark.parametrize("layout", gen.LAYOUTS)
+def test_every_invoice_layout_prints_the_same_facts(layout: str) -> None:
+    """Each layout must carry the values the benchmark scores against."""
+    import pymupdf
+
+    truths = gen.build(6, seed=7, today=date(2026, 12, 1), layout=layout)
+    assert all(t.layout == layout for t in truths)
+    for t in truths:
+        with pymupdf.open(stream=gen.render_pdf(t), filetype="pdf") as doc:
+            text = doc[0].get_text()
+        for value in (t.invoice_no, t.seller_tax_code, t.invoice_series):
+            assert value in text, (layout, value)
