@@ -22,4 +22,5 @@ See section 3 of [`DeptPilot_Build_Spec.md`](../DeptPilot_Build_Spec.md). This f
 | Marketing module | `app/modules/marketing/` | brand rules, draft workflow, sandbox publishing, CSV analytics (ADR-0010) |
 | Telegram | `app/channels/telegram.py` | DM only, `/link`, approval buttons, file intake |
 | Observability | `app/observability/`, `deploy/{prometheus,grafana,loki,alloy}/` | `/metrics` (token), worker multiprocess metrics, 4 dashboards, 5 alerts, Loki with `request_id` links (ADR-0011) |
+| Dashboard | `apps/web/` | Next.js App Router behind a same-origin `/api` rewrite, permission-filtered navigation, keyset-paged lists, Playwright smoke (ADR-0012) |
 | Evaluation | `eval/` | HR RAG, invoices, marketing, security suite |

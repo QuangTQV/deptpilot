@@ -15,12 +15,13 @@ The full build specification is [`DeptPilot_Build_Spec.md`](DeptPilot_Build_Spec
 | M4 | Accounting: invoice OCR/extraction, validation flags, hash-bound approval, export | **done** |
 | M5 | Marketing: brand rules, draft → approve → schedule → sandbox feed, campaign CSV analytics | **done** |
 | M6 | Prometheus metrics, Grafana dashboards and alerts, Loki logs, security eval, threat model | **done** (see limitations) |
-| — | Next.js dashboard (spec 4.11) | **not built**: everything is reachable through the API and Telegram |
+| — | Next.js dashboard (spec 4.11), Playwright smoke, CI (web, eval, Trivy, e2e) | **done** |
 
 ## Architecture
 
 ```
  Telegram (DM only) ─┐                         ┌─ local model (sensitive data)
+ Next.js dashboard ──┤
  Web chat / API ─────┼─► FastAPI ─► Celery ─► agent loop ─► LLM gateway ─┤
                      │     │  authorize()        │  ToolRunner           └─ remote model (optional)
                      │     │  approvals          │   ├─ hr.*          (leave, policy RAG)
@@ -43,20 +44,22 @@ More detail: [`docs/architecture.md`](docs/architecture.md).
 Needs Docker and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-cp .env.example .env      # replace every change-me value
-make up                   # app, workers, datastores and the observability stack
+make env                  # .env from .env.example with random secrets (or copy it and edit)
+make up                   # app, dashboard, workers, datastores and the observability stack
 make seed                 # synthetic users, HR records, policies, expense limits, brand guide
 make eval                 # regenerates eval/reports/report.md
+make e2e                  # Playwright smoke against the running stack
 ```
 
 | URL | What |
 |---|---|
+| http://127.0.0.1:3002 | Dashboard (log in with a seeded account and `SEED_PASSWORD`) |
 | http://127.0.0.1:8090/docs | API (OpenAPI) |
 | http://127.0.0.1:3001 | Grafana (`admin` / `GRAFANA_ADMIN_PASSWORD`), folder *DeptPilot* |
 | http://127.0.0.1:9092 | Prometheus |
 | http://127.0.0.1:9011 | MinIO console |
 
-Without a model configured the stack uses `FakeProvider`, a deterministic stand-in (ADR-0008). To use a real model set `LLM_PROVIDER_CHAIN` and the `LOCAL_LLM_*` / `REMOTE_LLM_*` variables. Telegram: set `TELEGRAM_BOT_TOKEN`, then add `--profile telegram` to the Compose command.
+Without a model configured the stack uses `FakeProvider`, a deterministic stand-in (ADR-0008). To use a real model set `LLM_PROVIDER_CHAIN` and the `LOCAL_LLM_*` / `REMOTE_LLM_*` variables; `make local-llm` starts an optional Ollama container (Compose profile `local-llm`), and `make eval-real` measures the configured model into `eval/reports/real/`. Telegram: set `TELEGRAM_BOT_TOKEN`, then add `--profile telegram` to the Compose command.
 
 ## Demo script
 
@@ -101,7 +104,7 @@ Model quality, latency and cost with a real provider have **not** been measured 
 
 ```bash
 cd apps/api && uv sync
-make check    # ruff, mypy, import-linter, vendor-SDK boundary, pytest (same as CI)
+make check    # ruff, mypy, import-linter, vendor-SDK boundary, pytest, dashboard lint/types/build
 ```
 
 | Command | What it does |
@@ -111,18 +114,19 @@ make check    # ruff, mypy, import-linter, vendor-SDK boundary, pytest (same as 
 | `make migrate` | Apply Alembic migrations |
 | `make test` | Run the test suite |
 | `make eval` | Regenerate the evaluation report |
+| `make e2e` | Playwright smoke (invoice, HR chat, marketing) against the running stack |
+| `make web-check` | Lint, type-check and build the dashboard |
 | `python scripts/gen_dashboards.py` | Regenerate the provisioned Grafana dashboards |
 
 ## Known limitations
 
-- **No dashboard UI.** The Next.js pages in spec 4.11 are not built; review happens through the API (`/docs`) and Telegram buttons.
+- **Dashboard** is covered by three Playwright flows, not by visual or accessibility tests.
 - **Offline numbers only.** All evaluation numbers use `FakeProvider` / `FakeEmbedding`; extraction accuracy is the OCR + layout reader on one synthetic layout.
 - **OCR is Tesseract only**: degraded scans get 0/20 invoices fully right; the currency was misread once in a live run.
 - **Tax codes** are checked for format only, not against the tax authority.
 - **Publishing** goes to an internal sandbox feed; no social network is called. Up to one minute of delay (beat polling).
-- **Base image** `python:3.12-slim` reports critical/high OS CVEs; no image scanning yet.
+- **Image CVEs**: CI fails on fixable CRITICAL/HIGH findings (Trivy); unfixed OS CVEs in the slim base images remain.
 - **Alloy mounts the Docker socket** to read logs (see the threat model).
-- **Stale jobs**: an agent job left `queued` while the worker was down is not re-queued automatically.
 - `gitleaks` runs in CI only, and the GitHub CI run for this branch has not been checked yet.
 
 ## Project rules
