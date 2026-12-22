@@ -167,6 +167,18 @@ for (let i = 0; i < 4; i++) {
   await page.getByText("Đã nhận hóa đơn").waitFor();
   await page.waitForTimeout(1100);
 }
+// One that bills the seeded order PO-2026-001: 8 reams of 80gsm (6 arrived), toner above the price.
+{
+  const pdf = path.join(os.tmpdir(), "dp-shot-po.pdf");
+  execFileSync("uv", ["run", "--project", "apps/api", "python", "scripts/make_e2e_invoice.py", pdf,
+    "--po", "PO-2026-001", "--seller-tax-code", "0101234567", "--seller-name", "CÔNG TY TNHH VĂN PHÒNG PHẨM MINH AN",
+    "--line", "Giay A4 Double A 70 gsm|20|85000", "--line", "Giấy Double A A4-80gsm|8|97000",
+    "--line", "Hộp mực HP 107A|4|1320000"], { cwd: repo });
+  await page.goto(`${WEB}/invoices`);
+  await page.getByLabel("File hóa đơn").setInputFiles(pdf);
+  await page.getByRole("button", { name: "Tải lên" }).click();
+  await page.getByText("Đã nhận hóa đơn").waitFor();
+}
 await page.waitForTimeout(8000); // background OCR + extraction
 
 await login("giang.hm@deptpilot.example.com"); // accountant
@@ -178,6 +190,12 @@ if (await first.count()) {
   await page.waitForTimeout(2000);
   await page.screenshot({ path: path.join(OUT, "web-invoice-review.png") });
   console.log("wrote web-invoice-review.png");
+}
+const matched = page.getByTestId("invoice-match");
+if (await matched.count()) {
+  await matched.scrollIntoViewIfNeeded();
+  await matched.locator("xpath=ancestor::section").screenshot({ path: path.join(OUT, "web-matching.png") });
+  console.log("wrote web-matching.png");
 }
 await login("minh.nd@deptpilot.example.com"); // marketing manager
 await shot(`${WEB}/drafts`, "web-drafts.png");

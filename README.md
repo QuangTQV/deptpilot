@@ -4,6 +4,12 @@ A self-hostable platform where employees of different departments (HR, Accountin
 
 The full build specification is [`DeptPilot_Build_Spec.md`](DeptPilot_Build_Spec.md). Decisions not covered by it are in [`docs/decisions/`](docs/decisions/); the threat model is [`docs/threat-model.md`](docs/threat-model.md).
 
+**What is worth a look**
+
+- **An agent that cannot overstep.** Every tool call runs with the asking user's permissions; anything with a side effect waits for a person, bound to a hash of exactly what they saw. 82/82 security cases pass.
+- **Invoices that add up but are still wrong.** Three-way matching compares each invoice with the purchase order and with what arrived, shows the money at risk, and stops one delivery being paid twice even when two people approve at the same moment.
+- **Numbers that were allowed to look bad.** Retrieval scored 1.000 on template questions and 0.375 on questions in employees' own words; real embeddings bring that to 0.958. Both are reported below.
+
 ## Status
 
 | Milestone | Scope | State |
@@ -13,6 +19,7 @@ The full build specification is [`DeptPilot_Build_Spec.md`](DeptPilot_Build_Spec
 | M2 | Tools, approvals, agent runtime, LLM gateway | **done** |
 | M3 | HR leave workflow, policy RAG with citations and conflict review, Telegram | **done** |
 | M4 | Accounting: invoice OCR/extraction, validation flags, hash-bound approval, export | **done** |
+| — | Three-way matching: purchase orders, goods receipts, invoices (ADR-0014) | **done** |
 | M5 | Marketing: brand rules, draft → approve → schedule → sandbox feed, campaign CSV analytics | **done** |
 | M6 | Prometheus metrics, Grafana dashboards and alerts, Loki logs, security eval, threat model | **done** (see limitations) |
 | — | Next.js dashboard (spec 4.11), Playwright smoke, CI (web, eval, Trivy, e2e) | **done** |
@@ -25,7 +32,7 @@ The full build specification is [`DeptPilot_Build_Spec.md`](DeptPilot_Build_Spec
  Web chat / API ─────┼─► FastAPI ─► Celery ─► agent loop ─► LLM gateway ─┤
                      │     │  authorize()        │  ToolRunner           └─ remote model (optional)
                      │     │  approvals          │   ├─ hr.*          (leave, policy RAG)
-                     │     │  audit (hash chain) │   ├─ accounting.*  (invoices)
+                     │     │  audit (hash chain) │   ├─ accounting.*  (invoices, matching)
                      │     ▼                     │   └─ marketing.*   (drafts, CSV)
                      │  PostgreSQL + pgvector ◄──┘
                      │  Redis (queue, sessions) · MinIO (files) · beat (scheduled publish)
@@ -67,6 +74,7 @@ All users come from `make seed` (emails end in `@deptpilot.example.com`) and sha
 
 1. **HR (any employee, e.g. `khanh.vt`; HR manager `cuong.lv`)**: ask "Tôi còn mấy ngày phép?" → balance; a policy question → answer with a `[C1]` citation. The two seeded leave policies disagree (12 vs 14 days), so that question returns "đang được xác minh" and HR gets a review item. "Cho tôi nghỉ 28/12 đến 29/12" → confirmation card → HR manager approves → balance drops.
 2. **Accounting (any employee uploads, accountant `giang.hm` reviews)**: upload a generated invoice (`eval/generators/invoices.py`) → OCR + extraction → flags such as `TOTAL_MISMATCH` block approval; fix the field, approve with the shown `fields_hash`, export CSV/XLSX (cells starting with `=` are neutralised).
+   To see matching, open an invoice that names the seeded order `PO-2026-001` (command in `apps/web/scripts/screenshots.mjs`): 8 reams billed, 6 received, toner above the agreed price. `giang.hm` cannot approve it; `hai.dq` can, with a written reason.
 3. **Marketing (staff `linh.bt`, manager `minh.nd`)**: `POST /marketing/drafts` with "deptpilot tốt nhất, tiết kiệm 50%" → violations `PRODUCT_CASING`, `BANNED_PHRASE`, `MISSING_DISCLAIMER` with positions. A clean draft → submit → manager approves with the `body_hash` → schedule → beat publishes it to `GET /marketing/feed` within a minute.
 4. **Security**: an HR user opening a marketing draft or an invoice gets 403/404; `GET /audit/verify` reports the chain intact.
 5. **Observability**: Grafana → *DeptPilot · Agent & approvals* shows tool calls and pending approvals; Explore → Loki → `{service="api"} |= "<request id>"` shows every line of one request.
@@ -80,7 +88,7 @@ All users come from `make seed` (emails end in `@deptpilot.example.com`) and sha
 | S3 confirmed payload cannot change | hash recomputed at execution; `body_hash` / `fields_hash` | `test_S3_*`, `test_tampered_scheduled_post_is_withheld` |
 | S4 untrusted content is data, never instructions | `app/agent/untrusted.py`; tools still gated by S1/S2 | `test_S4_*`, invoice / policy / CSV injection tests |
 | S5 append-only audit with `request_id` | DB trigger + SHA-256 chain | `test_S5_*` |
-| S6 no cross-department access | department/owner scope in `authorize()` | `tests/test_idor_matrix.py` (33 cells), `test_S6_*` |
+| S6 no cross-department access | department/owner scope in `authorize()` | `tests/test_idor_matrix.py` (45 cells), `test_S6_*` |
 | S7 sensitive fields encrypted; sensitive prompts to local models only | Fernet fields; gateway `sensitivity="sensitive"` | `test_S7_*` |
 | S8 no content in logs or metrics | metadata-only logging, route-template labels | `test_S8_request_content_is_not_logged`, metrics label test |
 
@@ -94,15 +102,19 @@ From [`eval/reports/report.md`](eval/reports/report.md), produced by `make eval`
 
 | Area | Result |
 |---|---|
-| Security suite | **66/66 pass (100%)**, including the 33-cell IDOR matrix |
-| HR RAG (40 questions, 12 docs incl. 6 distractors) | recall@5 1.000, MRR 1.000, 40/40 answered with a citation to the gold passage. An easy, template-generated set |
-| Invoices OCR (60 invoices) | CER: digital 0.000, clean scan 0.001, degraded scan 0.060 |
-| Invoices, whole invoice correct | 36/60 (digital 20/20, clean scan 16/20, degraded 0/20); fields above the confidence threshold are 0.802 accurate vs 0.320 below |
-| Invoice flags | recall 0.67–1.00; precision 0.33–1.00 (OCR errors on degraded scans cause false flags, which send invoices to review) |
-| Invoice pipeline latency | p50 0.91 s, p95 1.41 s |
+| Security suite | **82/82 pass (100%)**, including the 45-cell IDOR matrix |
+| HR retrieval, template questions (40) | recall@5 1.000, MRR 1.000. They reuse the policy wording, so this only checks the pipeline |
+| HR retrieval, employees' own words (24) | recall@5 **0.375** with the offline embedder, **0.958** with `bge-m3` ([report](eval/reports/bge-m3/report.md)); right passage first 0.208 and 0.500 |
+| Three-way matching, held-out items (150 invoices, 501 lines) | right line 99.4% (exact name 24.0%, `difflib` 85.8%, without the price hint 95.4%), none paired with a wrong line; 0/74 correct invoices stopped |
+| Invoices OCR (60 invoices) | CER: digital 0.000, clean scan 0.000, degraded scan 0.011 |
+| Invoices, whole invoice correct | 47/60 (digital 20/20, clean scan 20/20, degraded 7/20). Most remaining errors are accents in seller names |
+| Invoice flags | recall 0.83–1.00; precision 0.38–1.00 (OCR errors on degraded scans cause false flags, which send invoices to review) |
+| Invoice pipeline latency | p50 2.33 s, p95 5.57 s on a laptop (i5-1135G7) that was also building images |
 | Marketing brand rules (50 drafts, 20 seeded) | precision and recall 1.00 per rule, 0 clean drafts flagged. Drafts come from the same templates as the rules |
 
 ### Real model: Qwen 3.5 9B
+
+> Measured before the scan clean-up of ADR-0013, so the scan rows below are out of date. `eval/kaggle/extraction_bench.ipynb` repeats the invoice part on a free GPU, with and without the page image.
 
 From [`eval/reports/real-qwen/report.md`](eval/reports/real-qwen/report.md), produced by `run_eval.py --only hr_rag --only invoices --out real-qwen` with `qwen/qwen3.5-9b` through OpenRouter, reasoning disabled. **Measurement only:** the OpenRouter endpoint was configured as the *local* provider so that tasks marked sensitive (invoice extraction) could run on synthetic data. A real deployment keeps sensitive tasks on a self-hosted model (`make local-llm`).
 
@@ -143,6 +155,10 @@ Captured by [`apps/web/scripts/screenshots.mjs`](apps/web/scripts/screenshots.mj
 |---|---|
 | ![Invoice list with totals and validation status](docs/screenshots/web-invoices.png) | ![Invoice review: original PDF beside the extracted fields and confidence](docs/screenshots/web-invoice-review.png) |
 | **Invoices** uploaded by employees, read in the background, exported to CSV/XLSX. | **Review.** The original beside every extracted field and its confidence; approval is bound to the field hash. |
+
+![Three-way match: billed lines beside the order and the goods received](docs/screenshots/web-matching.png)
+
+**Three-way matching.** Each line beside the order and what arrived, with the money at risk.
 
 ### Marketing
 
@@ -190,16 +206,22 @@ make check    # ruff, mypy, import-linter, vendor-SDK boundary, pytest, dashboar
 
 ## Known limitations
 
-- **Dashboard** is covered by eight Playwright tests (verified on a fresh clone with `make env`, `up`, `seed`, `e2e`), not by visual or accessibility tests.
+- **Dashboard** is covered by nine Playwright tests (verified on a fresh clone with `make env`, `up`, `seed`, `e2e`), not by visual or accessibility tests.
 - **Synthetic, single-layout data.** Every dataset is generated (one invoice layout, template-based HR questions), so the numbers say nothing about real documents.
-- **Retrieval uses `FakeEmbedding`** (hashed words) in every reported run; `EMBEDDING_PROVIDER=sentence_transformers` is implemented but not measured.
+- **The default embedder is `FakeEmbedding`** (hashed words) so the stack starts without a download. It does not understand paraphrases: set `EMBEDDING_PROVIDER=sentence_transformers` for real use (the extra package is not in the image).
+- **Matching** has no unit conversion (box against pieces), returns or credit notes, and an invoice that names no order is not compared. The item catalogues were written by the author; real supplier names will be harder.
+- **Vision mode** (`vision: true`) is implemented and tested for safety, but its accuracy is not measured yet.
 - **Real-model run is small**: one model (Qwen 3.5 9B), one run, judged by itself. It went through OpenRouter for measurement; it is not the self-hosted setup.
-- **OCR is Tesseract only**: degraded scans get 0/20 invoices fully right, with the offline reader and with Qwen.
+- **OCR is Tesseract only**: 13 of 20 degraded scans still have at least one wrong field.
 - **Tax codes** are checked for format only, not against the tax authority.
 - **Publishing** goes to an internal sandbox feed; no social network is called. Up to one minute of delay (beat polling).
 - **Image CVEs**: CI fails on fixable CRITICAL/HIGH findings (Trivy); unfixed OS CVEs in the slim base images remain.
 - **Alloy mounts the Docker socket** to read logs (see the threat model).
-- `gitleaks` runs in CI only, and the GitHub CI run for this branch has not been checked yet.
+- `gitleaks` runs in CI only.
+
+## License
+
+[MIT](LICENSE)
 
 ## Project rules
 

@@ -18,9 +18,10 @@ See section 3 of [`DeptPilot_Build_Spec.md`](../DeptPilot_Build_Spec.md). This f
 | LLM gateway | `app/llm/` | provider chain per task, retries, circuit breaker, sensitive routing, FakeProvider |
 | RAG | `app/rag/` | hybrid pgvector + tsvector, RRF, verified citations, conflict review (ADR-0008) |
 | HR module | `app/modules/hr/` | leave balance/request/approval, policy documents |
-| Accounting module | `app/modules/accounting/` | OCR (Tesseract), extraction, flags, approval, export (ADR-0009) |
+| Accounting module | `app/modules/accounting/` | OCR (Tesseract), optional page images for a vision model, extraction, flags, approval, export (ADR-0009, 0013) |
+| Three-way matching | `app/modules/accounting/matching.py`, `procurement.py`, `orders_api.py` | purchase orders, goods receipts, line pairing, over-billing checks repeated under a row lock at approval (ADR-0014) |
 | Marketing module | `app/modules/marketing/` | brand rules, draft workflow, sandbox publishing, CSV analytics (ADR-0010) |
 | Telegram | `app/channels/telegram.py` | DM only, `/link`, approval buttons, file intake |
 | Observability | `app/observability/`, `deploy/{prometheus,grafana,loki,alloy}/` | `/metrics` (token), worker multiprocess metrics, 4 dashboards, 5 alerts, Loki with `request_id` links (ADR-0011) |
 | Dashboard | `apps/web/` | Next.js App Router behind a same-origin `/api` rewrite, permission-filtered navigation, keyset-paged lists, Playwright smoke (ADR-0012) |
-| Evaluation | `eval/` | HR RAG, invoices, marketing, security suite |
+| Evaluation | `eval/` | HR RAG, invoices, three-way matching, marketing, security suite; `extraction_bench.py` for a borrowed GPU |
