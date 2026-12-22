@@ -4,7 +4,8 @@ import uuid
 from datetime import date
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from sqlalchemy import select
 
 from app.db.session import get_sessionmaker
 from app.llm.gateway import get_gateway
@@ -105,7 +106,46 @@ class RequestLeave(Tool):
 
 
 class CancelIn(BaseModel):
-    leave_id: uuid.UUID
+    """Which leave to cancel: its id, or the start date the employee names in chat (an
+    employee never sees ids, so the date is what a model can actually pass)."""
+
+    leave_id: uuid.UUID | None = None
+    start_date: date | None = None
+
+    @model_validator(mode="after")
+    def _one(self) -> "CancelIn":
+        if (self.leave_id is None) == (self.start_date is None):
+            raise ValueError("give exactly one of leave_id or start_date")
+        return self
+
+
+async def _cancel_target(user_id: uuid.UUID, args: CancelIn) -> LeaveRequest:
+    """The caller's own cancellable leave. A date must match exactly one request (no guessing)."""
+    async with get_sessionmaker()() as session:
+        if args.leave_id is not None:
+            request = await session.get(LeaveRequest, args.leave_id)
+            if request is None:
+                raise ToolInputError("Không tìm thấy đơn nghỉ.")
+            return request
+        employee = await service.employee_for(session, user_id)
+        if employee is None:
+            raise ToolInputError("Không tìm thấy hồ sơ nhân viên của bạn.")
+        matches = (
+            await session.scalars(
+                select(LeaveRequest).where(
+                    LeaveRequest.employee_id == employee.id,
+                    LeaveRequest.start_date == args.start_date,
+                    LeaveRequest.status.in_(("submitted", "approved")),
+                )
+            )
+        ).all()
+    if not matches:
+        raise ToolInputError(
+            f"Không có đơn nghỉ nào bắt đầu ngày {args.start_date:%d/%m/%Y} để hủy."
+        )
+    if len(matches) > 1:
+        raise ToolInputError("Có nhiều đơn bắt đầu ngày này; hãy hủy từ trang Nghỉ phép.")
+    return matches[0]
 
 
 class CancelLeave(Tool):
@@ -117,22 +157,24 @@ class CancelLeave(Tool):
 
     async def resource(self, ctx: ToolContext, args: BaseModel) -> Resource | None:
         assert isinstance(args, CancelIn)
+        if args.leave_id is None:  # resolved among the caller's own requests only
+            return await _hr_resource(ctx.user.id, "leave_request")
         async with get_sessionmaker()() as session:
             owner = await service.owner_user_id(session, args.leave_id)
         return await _hr_resource(owner, "leave_request")
 
     async def prepare(self, ctx: ToolContext, args: BaseModel) -> str:
         assert isinstance(args, CancelIn)
-        async with get_sessionmaker()() as session:
-            request = await session.get(LeaveRequest, args.leave_id)
-        if request is None or request.status not in ("submitted", "approved"):
+        request = await _cancel_target(ctx.user.id, args)
+        if request.status not in ("submitted", "approved"):
             raise ToolInputError("Đơn này không thể hủy.")
         return f"Hủy đơn nghỉ {request.start_date:%d/%m/%Y}–{request.end_date:%d/%m/%Y}."
 
     async def run(self, ctx: ToolContext, args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, CancelIn)
+        request = await _cancel_target(ctx.user.id, args)
         try:
-            await service.cancel(ctx.user.id, args.leave_id, today())
+            await service.cancel(ctx.user.id, request.id, today())
         except LeaveRuleError as exc:
             raise ToolInputError(str(exc)) from exc
         return {"summary": "Đã hủy đơn nghỉ."}

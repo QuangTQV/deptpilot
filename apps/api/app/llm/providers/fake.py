@@ -170,6 +170,12 @@ def demo_agent_rule(task: str, req: ChatRequest) -> ChatResponse | None:
     folded = " ".join(sorted(_fold(text)))
     names = {t.name for t in req.tools}
     dates = _DATE.findall(text)
+    words = set(folded.split())
+    if dates and "huy" in words and "cancel_leave" in names:
+        d, m, y = dates[0]
+        return tool_call(
+            "cancel_leave", {"start_date": f"{int(y or 2026):04d}-{int(m):02d}-{int(d):02d}"}
+        )
     if dates and "nghi" in folded and "request_leave" in names:
         year = 2026
         parsed = [f"{int(y or year):04d}-{int(m):02d}-{int(d):02d}" for d, m, y in dates[:2]]

@@ -2,8 +2,10 @@
 
 import asyncio
 import uuid
+from collections.abc import Coroutine
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Any
 
 import pytest
 from sqlalchemy import select
@@ -30,7 +32,7 @@ from tests.conftest import login
 TODAY = date(2026, 12, 1)  # a Tuesday
 
 
-def run(coro):  # type: ignore[no-untyped-def]
+def run[T](coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 
@@ -173,10 +175,12 @@ def test_request_leave_needs_the_requesters_confirmation_then_hr_decides(
 
     # Someone else cannot confirm the requester's own action.
     other = run(_principal(make_user("ENGINEERING", "employee")))
+    assert result.approval_id is not None
     assert (
         run(approvals.decide(result.approval_id, other, approve=True, registry=registry)).status
         == "forbidden"
     )
+    assert result.approval_id is not None
     outcome = run(approvals.decide(result.approval_id, employee, approve=True, registry=registry))
     assert outcome.status == "executed"
 
@@ -468,3 +472,61 @@ def test_s7_salary_is_encrypted_and_only_goes_to_local_providers(client, make_us
 
 def test_timedelta_helper_sanity() -> None:
     assert TODAY + timedelta(days=7) == date(2026, 12, 8)
+
+
+def test_cancel_by_start_date_finds_only_the_callers_own_leave(
+    make_user, hr_tools: ToolRunner
+) -> None:
+    """In chat an employee names the date, never an id; the date is resolved among their own
+    open requests only, and cancelling still needs their confirmation."""
+    owner_user = make_user("ENGINEERING", "employee")
+    other_user = make_user("ENGINEERING", "employee")
+    run(_employee(owner_user))
+    run(_employee(other_user))
+    owner = run(_principal(owner_user))
+    other = run(_principal(other_user))
+    args = {"type": "annual", "start_date": "2026-12-08", "end_date": "2026-12-09", "reason": "x"}
+    created = run(hr_tools.execute(ToolContext(owner), "request_leave", args))
+    assert created.approval_id is not None
+    assert (
+        run(approvals.decide(created.approval_id, owner, approve=True, registry=registry)).status
+        == "executed"
+    )
+
+    # Someone else naming the same date finds nothing of theirs to cancel.
+    denied = run(hr_tools.execute(ToolContext(other), "cancel_leave", {"start_date": "2026-12-08"}))
+    assert denied.status == "error" and "Không có đơn nghỉ" in denied.data["error"]
+    # A date with no request is refused, not guessed.
+    missing = run(
+        hr_tools.execute(ToolContext(owner), "cancel_leave", {"start_date": "2026-12-15"})
+    )
+    assert missing.status == "error"
+
+    pending = run(
+        hr_tools.execute(ToolContext(owner), "cancel_leave", {"start_date": "2026-12-08"})
+    )
+    assert pending.status == "pending_confirmation"
+    assert "08/12/2026" in pending.data["summary"]
+    assert pending.approval_id is not None
+    assert (
+        run(approvals.decide(pending.approval_id, owner, approve=True, registry=registry)).status
+        == "executed"
+    )
+
+    async def status() -> str:
+        async with get_sessionmaker()() as s:
+            row = await s.scalar(select(LeaveRequest).where(LeaveRequest.reason == "x"))
+        assert row is not None
+        return row.status
+
+    assert run(status()) == "cancelled"
+    balance = run(hr_tools.execute(ToolContext(owner), "get_leave_balance", {}))
+    assert balance.data["available_days"]["annual"] == "12.0"
+
+
+def test_cancel_needs_exactly_one_selector(make_user, hr_tools: ToolRunner) -> None:
+    user = make_user("ENGINEERING", "employee")
+    run(_employee(user))
+    principal = run(_principal(user))
+    for args in ({}, {"start_date": "2026-12-08", "leave_id": str(uuid.uuid4())}):
+        assert run(hr_tools.execute(ToolContext(principal), "cancel_leave", args)).status == "error"
