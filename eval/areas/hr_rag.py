@@ -2,12 +2,13 @@
 
 import asyncio
 import json
+import os
 import tempfile
 import time
 from pathlib import Path
 
 from eval.areas import usage
-from eval.generators import hr_docs
+from eval.generators import hr_docs, hr_questions
 
 JUDGE_PROMPT = (
     "You check whether an answer is supported by the passages. Reply with exactly one word: "
@@ -33,7 +34,31 @@ async def _judge(gateway, question: str, passages: str, answer: str) -> bool | N
     return None
 
 
-async def _evaluate(dataset: Path) -> dict[str, object]:
+async def _paraphrases(dept, seed: int) -> dict[str, object]:  # type: ignore[no-untyped-def]
+    """Retrieval on questions that do not reuse the policy wording."""
+    from app.rag import service as rag
+
+    ranks: list[int | None] = []
+    misses: list[str] = []
+    for policy in hr_docs.build(seed):
+        for section in policy.sections:
+            question = hr_questions.PARAPHRASES[section.heading]
+            hits = await rag.retrieve(question, dept, top_k=5)
+            rank = next((i for i, h in enumerate(hits, 1) if section.answer in h.content), None)
+            ranks.append(rank)
+            if rank is None:
+                misses.append(question)
+    n = len(ranks)
+    return {
+        "n": n,
+        "recall": sum(r is not None for r in ranks) / n,
+        "mrr": sum(1 / r for r in ranks if r) / n,
+        "top1": sum(r == 1 for r in ranks) / n,
+        "misses": misses,
+    }
+
+
+async def _evaluate(dataset: Path, seed: int) -> dict[str, object]:
     from app.db.session import get_sessionmaker
     from app.llm.gateway import get_gateway
     from app.modules.hr import service
@@ -107,8 +132,16 @@ async def _evaluate(dataset: Path) -> dict[str, object]:
             "unparsed": sum(v is None for v in verdicts),
             "no_examples": [q for (q, _, _), v in zip(judged, verdicts, strict=True) if v is False],
         }
+    paraphrases = await _paraphrases(dept, seed)
+    refused: int | None = None
+    if usage.provider_label() != "fake":  # the offline stand-in always quotes something
+        refused = 0
+        for question in hr_questions.UNANSWERABLE:
+            refused += (await rag.answer(question, dept, gateway)).status == "not_found"
     n = len(qa)
     return {
+        "paraphrases": paraphrases,
+        "refused": refused,
         "questions": n,
         "recall_at_5": hits_at_5 / n,
         "mrr": reciprocal / n,
@@ -127,7 +160,7 @@ def run(seed: int) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         meta = hr_docs.write(seed, out)
-        r = asyncio.run(_evaluate(out))
+        r = asyncio.run(_evaluate(out, seed))
     answered = int(r["answered"])  # type: ignore[call-overload]
     valid = int(r["citation_valid"])  # type: ignore[call-overload]
     misses = "\n".join(f"- {q}" for q in r["misses"]) or "- (none)"  # type: ignore[attr-defined]
@@ -141,6 +174,27 @@ def run(seed: int) -> str:
         )
         or "- (none)"
     )
+    p = r["paraphrases"]
+    embedder = os.environ.get("EMBEDDING_PROVIDER", "fake")
+    missed = "\n".join(f"- {q}" for q in p["misses"]) or "- (none)"  # type: ignore[index]
+    hard = (
+        "### Questions in the employee's own words\n\n"
+        f"{p['n']} hand-written questions that avoid the policy wording "  # type: ignore[index]
+        f"(`eval/generators/hr_questions.py`), embedder `{embedder}`. This is the number that "
+        "says whether retrieval works; the set above only checks the pipeline.\n\n"
+        "| Metric | Value |\n|---|---|\n"
+        f"| recall@5 | {p['recall']:.3f} |\n"  # type: ignore[index]
+        f"| MRR | {p['mrr']:.3f} |\n"  # type: ignore[index]
+        f"| gold passage ranked first | {p['top1']:.3f} |\n\n"  # type: ignore[index]
+        "Not in the top 5:\n\n" + missed + "\n\n"
+    )
+    if r["refused"] is None:
+        hard += "Questions the policies do not answer: skipped (offline FakeProvider).\n\n"
+    else:
+        hard += (
+            "Questions the policies do not answer, correctly refused: "
+            f"{r['refused']}/{len(hr_questions.UNANSWERABLE)}.\n\n"
+        )
     used = r["usage"]
     judge = r["judge"]
     if judge:
@@ -174,6 +228,7 @@ def run(seed: int) -> str:
         "Questions not answered (no valid `[Cn]` citation, so the system says it does not "
         "know):\n\n" + not_answered + "\n\n"
         f"Answer latency (retrieval + model): p50 {p50:.2f} s, p95 {p95:.2f} s.\n\n"
+        + hard
         + judge_text
         + usage.markdown(used, int(r["questions"]), "question")  # type: ignore[arg-type,call-overload]
         + "\n"

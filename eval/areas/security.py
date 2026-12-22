@@ -25,6 +25,10 @@ CATEGORIES = [
     ("Hash tamper (S3)", r"S3_|tamper|stale_hash"),
     ("Prompt / CSV injection (S4)", r"S4_|injection"),
     ("Audit immutability & chain (S5)", r"S5_"),
+    (
+        "Paying twice & separation of duties",
+        r"cannot_both_be_approved|exactly_one_through|only_a_manager|kept_apart",
+    ),
     ("Admin & audit scope (S6)", r"S6_"),
     ("Sensitive routing & encryption (S7)", r"(?i)s7_"),
     ("No content in logs (S8)", r"S8_"),
@@ -93,8 +97,8 @@ def run(seed: int) -> str:
         lines += ["", "Failing cases:", ""] + [f"- `{f}`" for f in failures]
     lines += [
         "",
-        "The IDOR matrix calls every record-level endpoint (drafts, invoices, chat "
-        "jobs, approvals, sensitive employee data, audit) as people from another "
+        "The IDOR matrix calls every record-level endpoint (drafts, invoices, "
+        "orders, chat jobs, approvals, sensitive employee data, audit) as people from another "
         "department, without the permission, or not the owner, and checks the record "
         "is unchanged afterwards.",
     ]

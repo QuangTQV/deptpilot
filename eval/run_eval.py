@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "apps" / "api"
 sys.path[:0] = [str(API), str(ROOT)]
 REPORTS = ROOT / "eval" / "reports"
-AREAS = ["hr_rag", "invoices", "marketing", "security"]
+AREAS = ["hr_rag", "invoices", "matching", "marketing", "security"]
 
 
 async def prepare_database() -> None:
