@@ -17,6 +17,32 @@ async function login(page: Page, email: string) {
   await expect(page).toHaveURL(/\/approvals/);
 }
 
+function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+// Every day the signed-in user already has a leave request for (any status), via the API.
+async function bookedDays(page: Page): Promise<Set<string>> {
+  const days = new Set<string>();
+  let cursor = "";
+  for (;;) {
+    const res = await page.request.get(`/api/hr/leaves?limit=100${cursor ? `&before=${encodeURIComponent(cursor)}` : ""}`);
+    expect(res.ok()).toBeTruthy();
+    const body = (await res.json()) as {
+      items: { start_date: string; end_date: string; status: string }[];
+      next_cursor: string | null;
+    };
+    for (const item of body.items) {
+      if (["rejected", "cancelled"].includes(item.status)) continue;
+      const day = new Date(`${item.start_date}T00:00:00`);
+      const end = new Date(`${item.end_date}T00:00:00`);
+      for (; day <= end; day.setDate(day.getDate() + 1)) days.add(isoDay(day));
+    }
+    if (!body.next_cursor) return days;
+    cursor = body.next_cursor;
+  }
+}
+
 async function confirmNewest(page: Page) {
   await page.goto("/approvals");
   const row = page.getByTestId("approval-row").first();
@@ -88,10 +114,12 @@ test("HR: chat answers, a leave request needs confirmation and HR approval", asy
   await page.getByRole("button", { name: "Gửi" }).click();
   await expect(page.getByText(/còn lại/)).toBeVisible({ timeout: 30_000 });
 
-  // A date ~3 weeks out on a weekday, past the notice period.
+  // A weekday at least 3 weeks out (past the notice period) that this employee has not
+  // already booked: repeated runs on the same database must not collide with old requests.
+  const booked = await bookedDays(page);
   const d = new Date();
   d.setDate(d.getDate() + 21 + Math.floor(Math.random() * 60));
-  while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1);
+  while ([0, 6].includes(d.getDay()) || booked.has(isoDay(d))) d.setDate(d.getDate() + 1);
   const day = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
   await page.getByLabel("Tin nhắn").fill(`Cho tôi nghỉ ngày ${day} vì việc gia đình`);
   await page.getByRole("button", { name: "Gửi" }).click();
