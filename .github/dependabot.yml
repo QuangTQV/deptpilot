@@ -6,12 +6,21 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /apps/api
     schedule: { interval: weekly }
   - package-ecosystem: npm
     directory: /apps/web
     schedule: { interval: weekly }
+    # Packages that must move together arrive as one pull request.
+    groups:
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      next:
+        patterns: ["next", "eslint-config-next"]
   - package-ecosystem: docker
     directory: /apps/web
     schedule: { interval: weekly }

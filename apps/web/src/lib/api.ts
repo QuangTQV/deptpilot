@@ -17,6 +17,8 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   }
   const res = await fetch(`/api${path}`, { ...init, headers, credentials: "same-origin" });
   if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
+    // A full reload on purpose: it drops every cached query of the expired session.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = "/login";
   }
   if (!res.ok) {

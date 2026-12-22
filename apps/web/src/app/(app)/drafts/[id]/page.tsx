@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { can, useMe } from "@/components/shell";
 import { Alert, Badge, Button, Card, Field, Input, PageTitle, Textarea, fmtDate } from "@/components/ui";
 import { api, errorText, patch, post } from "@/lib/api";
@@ -36,7 +36,12 @@ export default function DraftPage() {
   const [when, setWhen] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "error" | "info"; text: string } | null>(null);
   const draft = useQuery({ queryKey: ["draft", id], queryFn: () => api<Draft>(`/marketing/drafts/${id}`) });
-  useEffect(() => { if (draft.data) setBody(draft.data.body); }, [draft.data?.body_hash]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reload the editor when the stored body changes, during render rather than in an effect.
+  const [bodyFor, setBodyFor] = useState<string | null>(null);
+  if (draft.data && draft.data.body_hash !== bodyFor) {
+    setBodyFor(draft.data.body_hash);
+    setBody(draft.data.body);
+  }
 
   const done = (text: string) => { setMsg({ kind: "info", text }); qc.invalidateQueries({ queryKey: ["draft", id] }); };
   const fail = (e: unknown) => setMsg({ kind: "error", text: errorText(e) });

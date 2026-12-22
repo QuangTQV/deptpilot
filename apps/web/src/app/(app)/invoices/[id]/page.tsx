@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { can, useMe } from "@/components/shell";
 import { Alert, Badge, Button, Card, Field, Input, PageTitle } from "@/components/ui";
 import { api, errorText, patch, post } from "@/lib/api";
@@ -43,10 +43,14 @@ export default function InvoiceDetailPage() {
     queryFn: () => api<InvoiceDetail>(`/accounting/invoices/${id}`),
     refetchInterval: (q) => (["uploaded", "processing"].includes(q.state.data?.status ?? "") ? 2000 : false),
   });
-  useEffect(() => {
-    const ex = inv.data?.extracted;
-    if (ex) setForm(Object.fromEntries(FIELDS.map(([k]) => [k, (ex[k] as string | null) ?? ""])));
-  }, [inv.data?.fields_hash]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reload the form when the stored fields change (after a save or a new comparison), during
+  // render rather than in an effect: https://react.dev/learn/you-might-not-need-an-effect
+  const [formFor, setFormFor] = useState<string | null>(null);
+  const ex = inv.data?.extracted;
+  if (ex && inv.data && inv.data.fields_hash !== formFor) {
+    setFormFor(inv.data.fields_hash);
+    setForm(Object.fromEntries(FIELDS.map(([k]) => [k, (ex[k] as string | null) ?? ""])));
+  }
 
   const save = useMutation({
     mutationFn: () => {
