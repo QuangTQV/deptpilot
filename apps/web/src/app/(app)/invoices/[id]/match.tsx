@@ -36,8 +36,8 @@ export function MatchCard({ inv, editable, describe, onDone, onError }: {
   if (!match && !editable) return null;
 
   return (
-    <Card title="Đối soát đơn hàng – nhận hàng – hóa đơn" actions={editable && (
-      <Select aria-label="Chọn đơn đặt hàng" value={match?.po_id ?? ""} disabled={link.isPending}
+    <Card title="Đối soát ba bên" actions={editable && (
+      <Select aria-label="Chọn đơn đặt hàng" className="max-w-48" value={match?.po_id ?? ""} disabled={link.isPending}
         onChange={(e) => link.mutate(e.target.value || null)}>
         <option value="">Theo số đơn trên hóa đơn</option>
         {orders.data?.items.map((o) => <option key={o.id} value={o.id}>{o.po_no} · {o.vendor_name}</option>)}
