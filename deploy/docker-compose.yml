@@ -146,6 +146,18 @@ services:
       retries: 10
     restart: unless-stopped
 
+  web:
+    build:
+      context: ../apps/web
+    image: deptpilot-web:${IMAGE_TAG:-dev}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3002}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 10s
+
   # ---- observability (spec 4.10): Prometheus, Grafana, Loki, Alloy ----
   prometheus:
     image: prom/prometheus:v3.5.0

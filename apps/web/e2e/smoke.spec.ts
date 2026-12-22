@@ -1,0 +1,143 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+// Spec 10: login → upload invoice → review → approve → export; another department is denied.
+const PASSWORD = process.env.SEED_PASSWORD ?? "";
+const EMPLOYEE = "khanh.vt@deptpilot.example.com"; // Marketing employee: uploads
+const ACCOUNTANT = "giang.hm@deptpilot.example.com"; // Accounting staff: reviews, exports
+const OUTSIDER = "an.nv@deptpilot.example.com"; // HR employee: must be denied
+
+async function login(page: Page, email: string) {
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Mật khẩu").fill(PASSWORD);
+  await page.getByRole("button", { name: "Đăng nhập" }).click();
+  await expect(page).toHaveURL(/\/approvals/);
+}
+
+async function confirmNewest(page: Page) {
+  await page.goto("/approvals");
+  const row = page.getByTestId("approval-row").first();
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Xác nhận" }).click();
+}
+
+test("invoice: upload, review, approve, export; other department denied", async ({ page }) => {
+  test.skip(!PASSWORD, "SEED_PASSWORD is required");
+  const pdf = path.join(test.info().outputDir, "invoice.pdf");
+  const repo = path.resolve(__dirname, "../../..");
+  execFileSync("uv", ["run", "--project", "apps/api", "python", "scripts/make_e2e_invoice.py", pdf],
+    { cwd: repo, stdio: "inherit" });
+
+  // 1. An employee uploads the invoice; it gets read in the background.
+  await login(page, EMPLOYEE);
+  await page.goto("/invoices");
+  await page.getByLabel("File hóa đơn").setInputFiles(pdf);
+  const uploaded = page.waitForResponse((r) =>
+    r.url().endsWith("/api/accounting/invoices") && r.request().method() === "POST");
+  await page.getByRole("button", { name: "Tải lên" }).click();
+  const { id: invoiceId } = await (await uploaded).json();
+  await expect(page.getByText("Đã nhận hóa đơn")).toBeVisible();
+  await expect(page.locator(`a[href="/invoices/${invoiceId}"]`)).toBeVisible();
+  const invoiceUrl = `/invoices/${invoiceId}`;
+
+  // The employee may see it but cannot approve it.
+  await page.goto(invoiceUrl);
+  await expect(page.getByRole("button", { name: "Duyệt" })).toHaveCount(0);
+
+  // 2. The accountant reviews: extracted fields next to the original, then approves.
+  await login(page, ACCOUNTANT);
+  await page.goto(invoiceUrl);
+  await expect(page.getByText(/validated|needs_review/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByLabel(/Số hóa đơn/)).not.toHaveValue("");
+  await page.getByRole("button", { name: "Duyệt" }).click();
+  await expect(page.getByText("xác nhận trong Hộp duyệt")).toBeVisible();
+  await confirmNewest(page);
+  await expect(page.getByRole("status")).toBeVisible();
+  await page.goto(invoiceUrl);
+  await expect(page.getByText("approved").first()).toBeVisible();
+
+  // 3. Export: request, confirm, download.
+  await page.goto("/invoices");
+  await page.getByRole("button", { name: "Xuất CSV" }).click();
+  await expect(page.getByText("xác nhận trong Hộp duyệt")).toBeVisible();
+  await confirmNewest(page);
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Tải file" }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/\.csv$/);
+
+  // 4. Someone from another department is denied, by the API and in the UI.
+  await login(page, OUTSIDER);
+  const id = invoiceUrl.split("/").pop();
+  const api = await page.request.get(`/api/accounting/invoices/${id}`);
+  expect([403, 404]).toContain(api.status());
+  await page.goto(invoiceUrl);
+  await expect(page.getByText(/không có quyền|Không tìm thấy/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Bài nháp" })).toHaveCount(0);
+  expect((await page.request.get("/api/marketing/drafts")).status()).toBe(403);
+});
+
+test("HR: chat answers, a leave request needs confirmation and HR approval", async ({ page }) => {
+  test.skip(!PASSWORD, "SEED_PASSWORD is required");
+  await login(page, "nam.ta@deptpilot.example.com"); // IT employee
+  await page.goto("/chat");
+  await page.getByLabel("Tin nhắn").fill("Tôi còn mấy ngày phép?");
+  await page.getByRole("button", { name: "Gửi" }).click();
+  await expect(page.getByText(/còn lại/)).toBeVisible({ timeout: 30_000 });
+
+  // A date ~3 weeks out on a weekday, past the notice period.
+  const d = new Date();
+  d.setDate(d.getDate() + 21 + Math.floor(Math.random() * 60));
+  while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1);
+  const day = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  await page.getByLabel("Tin nhắn").fill(`Cho tôi nghỉ ngày ${day} vì việc gia đình`);
+  await page.getByRole("button", { name: "Gửi" }).click();
+  const card = page.getByTestId("chat-approval").last();
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.getByRole("button", { name: "Xác nhận" }).click();
+  await expect(page.getByText(/Đã gửi đơn nghỉ/)).toBeVisible();
+  await expect(card.getByRole("button", { name: "Xác nhận" })).toHaveCount(0);
+
+  await login(page, "binh.tt@deptpilot.example.com"); // HR staff
+  await page.goto("/leaves");
+  const row = page.getByRole("row").filter({ hasText: day });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Duyệt" }).click();
+  await expect(row).toHaveCount(0); // leaves the "waiting" filter
+  await page.getByLabel("Trạng thái").selectOption("approved");
+  await expect(page.getByRole("row").filter({ hasText: day }).filter({ hasText: "approved" })).toBeVisible();
+});
+
+test("Marketing: violations are highlighted; draft is approved and scheduled", async ({ page }) => {
+  test.skip(!PASSWORD, "SEED_PASSWORD is required");
+  await login(page, "linh.bt@deptpilot.example.com"); // staff
+  await page.goto("/drafts");
+  await page.getByLabel("Tiêu đề").fill(`E2E ${Date.now()}`);
+  await page.getByLabel("Nội dung").fill("deptpilot là giải pháp tốt nhất");
+  await page.getByRole("button", { name: "Tạo và kiểm tra" }).click();
+  await expect(page.getByTestId("draft-violations")).toContainText("BANNED_PHRASE");
+  await expect(page.getByTestId("draft-preview").locator("mark")).toHaveCount(2);
+
+  await page.getByLabel("Nội dung").fill("DeptPilot giúp phòng ban làm việc gọn hơn. #DeptPilot");
+  await page.getByRole("button", { name: "Lưu & kiểm tra" }).click();
+  await expect(page.getByTestId("draft-violations")).toContainText("Không có lỗi");
+  const url = page.url();
+  await page.getByRole("button", { name: "Nộp duyệt" }).click();
+  await confirmNewest(page);
+
+  await login(page, "minh.nd@deptpilot.example.com"); // manager
+  await page.goto(url);
+  await page.getByRole("button", { name: "Duyệt", exact: true }).click();
+  await confirmNewest(page);
+  await page.goto(url);
+  const when = new Date(Date.now() + 3600_000);
+  const local = new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  await page.getByLabel("Đăng lúc").fill(local);
+  await page.getByRole("button", { name: "Hẹn giờ" }).click();
+  await confirmNewest(page);
+  await page.goto(url);
+  await expect(page.getByText("scheduled").first()).toBeVisible();
+});
