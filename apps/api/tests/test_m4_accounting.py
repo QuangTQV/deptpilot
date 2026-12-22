@@ -5,6 +5,7 @@ import asyncio
 import shutil
 import sys
 import uuid
+from collections.abc import Coroutine
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -34,7 +35,7 @@ from eval.generators import invoices as gen
 TODAY = date(2026, 12, 1)
 
 
-def run(coro):  # type: ignore[no-untyped-def]
+def run[T](coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 
@@ -61,6 +62,7 @@ def test_vietnamese_and_international_number_formats(raw, currency, expected) ->
 def test_dates_rates_and_tax_codes() -> None:
     assert normalize.parse_date("05/11/2026") == date(2026, 11, 5)
     assert normalize.parse_date("Ngày 05 tháng 11 năm 2026") == date(2026, 11, 5)
+    assert normalize.parse_date("05 tháng 11 năm 2026") == date(2026, 11, 5)  # model output
     assert normalize.parse_date("31/02/2026") is None
     assert normalize.parse_rate("10%") == Decimal(10)
     assert normalize.parse_rate("0.08") == Decimal("8.00")
@@ -401,3 +403,18 @@ def test_scanned_invoice_goes_through_ocr(make_user, queued) -> None:
     text = ocr.extract_text("scan.pdf", scan)
     assert text.source_type == "ocr"
     assert truth.invoice_no and truth.invoice_no in text.text
+
+
+def test_extraction_rejects_unknown_keys_instead_of_silently_nulling() -> None:
+    """A provider that ignored the schema answered {"invoice_number": ...}; that must fail
+    validation (so the repair retry names the bad key), not parse as an empty invoice."""
+    import pydantic
+
+    from app.modules.accounting.extraction import ExtractedInvoice
+
+    with pytest.raises(pydantic.ValidationError, match="invoice_number"):
+        ExtractedInvoice.model_validate_json('{"invoice_number": "1579241"}')
+    ok = ExtractedInvoice.model_validate_json(
+        '{"invoice_no": {"value": "1579241", "confidence": 0.9}}'
+    )
+    assert ok.invoice_no.value == "1579241"

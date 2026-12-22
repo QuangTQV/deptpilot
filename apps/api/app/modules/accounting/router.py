@@ -137,7 +137,13 @@ async def invoice_file(invoice_id: uuid.UUID, user: CurrentUser) -> Response:
         headers={
             "Content-Disposition": "inline",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+            # No scripts or network from the file itself; object-src 'self' lets the browser's PDF
+            # viewer render it (default-src 'none' alone blanks the viewer), and only our own
+            # pages may frame it.
+            "Content-Security-Policy": (
+                "default-src 'none'; object-src 'self'; style-src 'unsafe-inline'; "
+                "frame-ancestors 'self'"
+            ),
         },
     )
 

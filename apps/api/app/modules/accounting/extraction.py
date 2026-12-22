@@ -7,7 +7,7 @@ only a JSON document validated against ``ExtractedInvoice``. Values stay raw str
 
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.agent.untrusted import UNTRUSTED_RULE, wrap
 from app.llm.gateway import LLMGateway
@@ -33,6 +33,11 @@ class LineOut(BaseModel):
 
 
 class ExtractedInvoice(BaseModel):
+    # Unknown keys are an error, not silently dropped: a provider that ignores the JSON schema
+    # used to answer with its own names ("invoice_number"), and every field came back null.
+    # The repair retry now tells the model which keys are wrong.
+    model_config = ConfigDict(extra="forbid")
+
     invoice_no: Leaf = Leaf()
     invoice_series: Leaf = Leaf()
     issue_date: Leaf = Leaf()
@@ -47,11 +52,22 @@ class ExtractedInvoice(BaseModel):
     total_amount: Leaf = Leaf()
 
 
+_LEAF = '{"value": "...", "confidence": 0.9, "evidence": "..."}'
+_KEYS = (
+    "invoice_no, invoice_series, issue_date, seller_name, seller_tax_code, buyer_name, "
+    "buyer_tax_code, currency, subtotal, vat_amount, total_amount"
+)
+
+# The key list is spelled out because some providers ignore response_format; the schema is
+# still sent for those that honour it.
 PROMPT = (
-    "Extract the fields of this Vietnamese VAT invoice as JSON matching the schema. For "
-    "every field give the value exactly as printed, a confidence between 0 and 1, and a "
-    "short evidence snippet copied from the text. Use null when a field is absent; never "
-    f"guess. {UNTRUSTED_RULE}"
+    "Extract the fields of this Vietnamese VAT invoice as one compact JSON object on a single "
+    f"line, using exactly these keys and no others: {_KEYS}, lines. Each key except lines is "
+    f"an object {_LEAF}. lines is a list of objects with keys description, quantity, "
+    "unit_price, amount, vat_rate, each in the same object form. Give every value exactly as "
+    "printed, a confidence between 0 and 1, and a short evidence snippet copied from the "
+    "text. Use null for value when a field is absent; never guess. invoice_no is the "
+    f"invoice number (Số), invoice_series the series (Ký hiệu). {UNTRUSTED_RULE}"
 )
 
 
