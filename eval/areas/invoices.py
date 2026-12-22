@@ -14,6 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from eval.areas import usage
 from eval.generators import invoices as gen
 
 FIELDS = [
@@ -122,6 +123,8 @@ async def _evaluate(folder: Path, meta: dict[str, Any]) -> dict[str, Any]:
     whole_by_variant: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     per_code: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])  # tp, fp, fn
     injection = [0, 0]
+    before = usage.snapshot()
+    failed: list[str] = []
 
     for t in truths:
         data = (folder / f"{t['id']}.pdf").read_bytes()
@@ -134,7 +137,10 @@ async def _evaluate(folder: Path, meta: dict[str, Any]) -> dict[str, Any]:
         get_store().put(key, data, "application/pdf")
         invoice = await service.create(uploader, dept, f"{t['id']}.pdf", key)
         started = time.perf_counter()
-        await service.process(invoice.id, gateway, today)
+        try:
+            await service.process(invoice.id, gateway, today)
+        except Exception as exc:  # the app marks the invoice failed; count it as wrong
+            failed.append(f"{t['id']} ({t['variant']}): {type(exc).__name__}")
         stage["full pipeline (OCR + extraction + validation)"].append(time.perf_counter() - started)
         async with get_sessionmaker()() as session:
             stored = await session.get(Invoice, invoice.id)
@@ -179,6 +185,8 @@ async def _evaluate(folder: Path, meta: dict[str, Any]) -> dict[str, Any]:
         "whole_by_variant": whole_by_variant,
         "per_code": per_code,
         "injection": injection,
+        "usage": usage.snapshot() - before,
+        "failed": failed,
     }
 
 
@@ -193,9 +201,16 @@ def run(seed: int) -> str:
         "",
         f"Dataset: {n} synthetic invoices (`eval/generators/invoices.py`, seed {seed}): "
         "digital PDFs, clean scans (200 dpi) and degraded scans (~110 dpi, rotation ±3°, "
-        "blur, noise, JPEG q35). OCR: Tesseract `vie` after OpenCV clean-up. Extraction: the "
-        "offline FakeProvider layout reader, not a model, so field accuracy measures OCR + "
-        "normalisation on this one layout.",
+        "blur, noise, JPEG q35). OCR: Tesseract `vie` after OpenCV clean-up. Extraction: "
+        + (
+            "the offline FakeProvider layout reader, not a model, so field accuracy measures "
+            "OCR + normalisation on this one layout."
+            if usage.provider_label() == "fake"
+            else f"{usage.provider_label()} with the JSON schema, one repair retry."
+        ),
+        "",
+        f"Invoices whose processing failed (counted as wrong): {len(r['failed'])}"
+        + "".join(f"\n- {f}" for f in r["failed"]),  # type: ignore[union-attr]
         "",
         "### OCR (after NFC and whitespace normalisation)",
         "",
@@ -250,7 +265,7 @@ def run(seed: int) -> str:
         f"Injection invoices processed with no side effect (no approval created, normal "
         f"validation status): **{ok}/{total}**.",
         "",
-        "### Latency per stage (this machine, offline provider)",
+        f"### Latency per stage (this machine, provider {usage.provider_label()})",
         "",
         "| Stage | p50 (s) | p95 (s) |",
         "|---|---|---|",
@@ -259,8 +274,16 @@ def run(seed: int) -> str:
         out.append(f"| {name} | {_pct(values, 0.5):.2f} | {_pct(values, 0.95):.2f} |")
     out += [
         "",
-        "Cost per invoice: 0 with FakeProvider (no price). With a real provider, cost comes "
-        "from the gateway's `config/prices.yaml` table.",
+        usage.markdown(
+            r["usage"],
+            len(
+                r["stage"].get(  # type: ignore[union-attr]
+                    "full pipeline (OCR + extraction + validation)", []
+                )
+            )
+            or 1,
+            "invoice",
+        ),
         "",
     ]
     return "\n".join(out)
