@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import audit, queue
 from app.core.crypto import canonical_json, encrypt_text, sha256_hex
@@ -16,8 +17,8 @@ from app.core.storage import get_store
 from app.db.models import Department
 from app.db.session import get_sessionmaker
 from app.llm.gateway import LLMGateway
-from app.modules.accounting import extraction, ocr, rules
-from app.modules.accounting.models import ExpenseLimit, Invoice, InvoiceLine
+from app.modules.accounting import extraction, matching, ocr, procurement, rules
+from app.modules.accounting.models import ExpenseLimit, Invoice, InvoiceLine, PurchaseOrder
 from app.observability import metrics
 
 PROCESS_TASK = "deptpilot.process_invoice"
@@ -106,9 +107,15 @@ async def _is_duplicate(key: str | None, invoice_id: uuid.UUID) -> bool:
     return other is not None
 
 
-def fields_hash(extracted: dict[str, Any]) -> str:
-    """Binds a decision to the exact field values the reviewer saw."""
-    return sha256_hex(canonical_json(extracted))
+def fields_hash(extracted: dict[str, Any], match: dict[str, Any] | None = None) -> str:
+    """Binds a decision to the exact field values, and order comparison, the reviewer saw."""
+    return sha256_hex(canonical_json({**extracted, "match": match} if match else extracted))
+
+
+def blocking_flags(flags: list[str], override: bool = False) -> list[str]:
+    """Flags that stop an approval. ``override``: a manager accepts commercial exceptions."""
+    allowed = (*ACKNOWLEDGEABLE, *(matching.OVERRIDABLE if override else ()))
+    return [f for f in flags if not f.startswith(allowed)]
 
 
 async def _apply(
@@ -124,6 +131,10 @@ async def _apply(
     async with get_sessionmaker()() as session, session.begin():
         invoice = await session.get(Invoice, invoice_id, with_for_update=True)
         assert invoice is not None
+        comparison = await procurement.compare(session, invoice, inv)
+        flags += comparison.flags
+        invoice.po_id = comparison.po_id
+        invoice.match = comparison.as_json
         invoice.extracted = data
         invoice.confidence = inv.confidence
         invoice.validation = {"flags": flags, "checked_at": datetime.now(UTC).isoformat()}
@@ -139,7 +150,7 @@ async def _apply(
         for name, value in extra.items():
             setattr(invoice, name, value)
         await session.execute(delete(InvoiceLine).where(InvoiceLine.invoice_id == invoice_id))
-        for ln in inv.lines:
+        for ln, po_line_id in zip(inv.lines, comparison.line_ids, strict=True):
             session.add(
                 InvoiceLine(
                     invoice_id=invoice_id,
@@ -148,6 +159,7 @@ async def _apply(
                     unit_price=ln.unit_price,
                     amount=ln.amount,
                     vat_rate=ln.vat_rate,
+                    po_line_id=po_line_id,
                 )
             )
     return flags
@@ -165,7 +177,8 @@ async def process(invoice_id: uuid.UUID, gateway: LLMGateway, today: date | None
     try:
         data = await asyncio.to_thread(get_store().get, file_key)
         text = await asyncio.to_thread(ocr.extract_text, file_name, data)
-        raw = await extraction.extract(text.text, gateway)
+        images = text.images if rules.config()["vision"] else ()
+        raw = await extraction.extract(text.text, gateway, images)
         inv = extraction.normalise(raw)
         flags = await _apply(
             invoice_id,
@@ -201,10 +214,90 @@ async def process(invoice_id: uuid.UUID, gateway: LLMGateway, today: date | None
     return "needs_review" if flags else "validated"
 
 
+async def rematch(invoice_id: uuid.UUID, today: date | None = None) -> list[str]:
+    """Validate again with the stored fields: the order, a receipt or an alias changed."""
+    async with get_sessionmaker()() as session:
+        invoice = await session.get(Invoice, invoice_id)
+    if invoice is None or invoice.status not in REVIEWABLE:
+        return []
+    inv = extraction.from_json(invoice.extracted, invoice.confidence)
+    return await _apply(invoice_id, inv, today or date.today(), {})
+
+
+async def rematch_order(po: PurchaseOrder) -> int:
+    """Refresh every open invoice that bills, or names, this order."""
+    async with get_sessionmaker()() as session:
+        ids = await procurement.open_invoice_ids(session, po, REVIEWABLE)
+    for invoice_id in ids:
+        await rematch(invoice_id)
+    return len(ids)
+
+
+async def link_order(
+    invoice_id: uuid.UUID, actor_id: uuid.UUID, po_id: uuid.UUID | None
+) -> list[str]:
+    """A reviewer picks the order by hand; ``None`` goes back to the number on the invoice."""
+    async with get_sessionmaker()() as session, session.begin():
+        invoice = await _reviewable(session, invoice_id)
+        if po_id is not None and await session.get(PurchaseOrder, po_id) is None:
+            raise InvoiceError("not_found", "Không tìm thấy đơn đặt hàng.")
+        invoice.po_id = po_id
+        invoice.po_linked_manually = po_id is not None
+    await audit.record(
+        "invoice.link_order",
+        actor_id=actor_id,
+        resource_type="invoice",
+        resource_id=str(invoice_id),
+        decision="allow",
+        details={"po_id": str(po_id) if po_id else None},
+    )
+    return await rematch(invoice_id)
+
+
+async def confirm_item(
+    invoice_id: uuid.UUID, actor_id: uuid.UUID, line_index: int, po_line_id: uuid.UUID
+) -> list[str]:
+    """A reviewer confirms which ordered item a line is; remembered for this vendor."""
+    async with get_sessionmaker()() as session, session.begin():
+        invoice = await _reviewable(session, invoice_id)
+        lines = invoice.extracted.get("lines") or []
+        if invoice.po_id is None or not 0 <= line_index < len(lines):
+            raise InvoiceError("not_found", "Không tìm thấy dòng hàng hoặc đơn đặt hàng.")
+        try:
+            await procurement.save_alias(
+                session,
+                invoice.po_id,
+                po_line_id,
+                str(lines[line_index].get("description") or ""),
+                actor_id,
+            )
+        except procurement.OrderError as exc:
+            raise InvoiceError(exc.code, str(exc)) from exc
+    await audit.record(
+        "invoice.confirm_item",
+        actor_id=actor_id,
+        resource_type="invoice",
+        resource_id=str(invoice_id),
+        decision="allow",
+        details={"line": line_index, "po_line_id": str(po_line_id)},
+    )
+    return await rematch(invoice_id)
+
+
+async def _reviewable(session: AsyncSession, invoice_id: uuid.UUID) -> Invoice:
+    invoice = await session.get(Invoice, invoice_id, with_for_update=True)
+    if invoice is None:
+        raise InvoiceError("not_found", "Không tìm thấy hóa đơn.")
+    if invoice.status not in REVIEWABLE:
+        raise InvoiceError("not_reviewable", "Hóa đơn không ở trạng thái chờ duyệt.")
+    return invoice
+
+
 EDITABLE = {
     "invoice_no",
     "invoice_series",
     "issue_date",
+    "po_no",
     "seller_name",
     "seller_tax_code",
     "buyer_name",
@@ -246,6 +339,10 @@ async def edit(
     return await _apply(invoice_id, inv, today or date.today(), {})
 
 
+class _Outdated(Exception):
+    """The order comparison changed since the reviewer looked."""
+
+
 async def decide(
     invoice_id: uuid.UUID,
     reviewer_id: uuid.UUID,
@@ -253,6 +350,32 @@ async def decide(
     approve: bool,
     expected_hash: str,
     reason: str = "",
+    override: bool = False,
+) -> Invoice:
+    try:
+        return await _decide(
+            invoice_id,
+            reviewer_id,
+            approve=approve,
+            expected_hash=expected_hash,
+            reason=reason,
+            override=override,
+        )
+    except _Outdated:
+        await rematch(invoice_id)  # so the reviewer sees the new result, not a dead end
+        raise InvoiceError(
+            "changed", "Kết quả đối chiếu đơn hàng đã thay đổi; hãy xem lại hóa đơn."
+        ) from None
+
+
+async def _decide(
+    invoice_id: uuid.UUID,
+    reviewer_id: uuid.UUID,
+    *,
+    approve: bool,
+    expected_hash: str,
+    reason: str,
+    override: bool,
 ) -> Invoice:
     async with get_sessionmaker()() as session, session.begin():
         invoice = await session.get(Invoice, invoice_id, with_for_update=True)
@@ -260,11 +383,16 @@ async def decide(
             raise InvoiceError("not_found", "Không tìm thấy hóa đơn.")
         if invoice.status not in REVIEWABLE:
             raise InvoiceError("not_reviewable", "Hóa đơn đã được xử lý.")
-        if fields_hash(invoice.extracted) != expected_hash:
+        if fields_hash(invoice.extracted, invoice.match) != expected_hash:
             raise InvoiceError("changed", "Hóa đơn đã bị sửa sau khi yêu cầu duyệt; hãy xem lại.")
-        blocking = [
-            f for f in invoice.validation.get("flags", []) if not f.startswith(ACKNOWLEDGEABLE)
-        ]
+        if approve and invoice.po_id is not None:
+            # Compare again while holding the order's row lock: of two invoices billing the same
+            # goods, the one approved second sees the first one's quantities.
+            inv = extraction.from_json(invoice.extracted, invoice.confidence)
+            fresh = await procurement.compare(session, invoice, inv, lock=True)
+            if fresh.as_json != invoice.match:
+                raise _Outdated
+        blocking = blocking_flags(invoice.validation.get("flags", []), override)
         if approve and blocking:
             raise InvoiceError("blocking_flags", "Còn lỗi phải sửa: " + ", ".join(blocking))
         invoice.status = "approved" if approve else "rejected"
@@ -278,7 +406,11 @@ async def decide(
         resource_type="invoice",
         resource_id=str(invoice_id),
         decision=invoice.status,
-        details={"flags": invoice.validation.get("flags", []), "reason": reason[:200]},
+        details={
+            "flags": invoice.validation.get("flags", []),
+            "reason": reason[:200],
+            "override": override,
+        },
     )
     return invoice
 

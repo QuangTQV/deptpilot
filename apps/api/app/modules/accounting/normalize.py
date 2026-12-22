@@ -91,3 +91,11 @@ def tax_code(raw: object) -> str | None:
         return None
     text = _DASHES.sub("-", nfc(str(raw)))
     return re.sub(r"[^\d\-]", "", text) or None
+
+
+def po_number(raw: object) -> str | None:
+    """``po 2026‑014`` and ``PO-2026-014`` are the same order: upper case, single dashes."""
+    if raw is None:
+        return None
+    text = _DASHES.sub("-", nfc(str(raw))).upper()
+    return "-".join(re.findall(r"[A-Z0-9/]+", text))[:64] or None

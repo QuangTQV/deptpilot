@@ -97,6 +97,7 @@ class Truth:
     lines: list[TruthLine] = field(default_factory=list)
     expected_flags: list[str] = field(default_factory=list)
     text: str = ""
+    po_no: str | None = None
 
 
 def vnd(value: int) -> str:
@@ -193,6 +194,7 @@ def render_text(t: Truth) -> str:
         f"Ký hiệu: {t.invoice_series}",
         f"Số: {t.invoice_no}" if t.invoice_no else "Số:",
         f"Ngày {d.day:02d} tháng {d.month:02d} năm {d.year}",
+        *([f"Đơn đặt hàng: {t.po_no}"] if t.po_no else []),
         f"Đơn vị bán hàng: {t.seller_name}",
         f"Mã số thuế: {t.seller_tax_code}",
         f"Đơn vị mua hàng: {t.buyer_name}",

@@ -52,7 +52,39 @@ export type InvoiceDetail = InvoiceSummary & {
   confidence: Record<string, number> | null;
   fields_hash: string;
   error: string | null;
+  match: InvoiceMatch | null;
 };
+
+export type MatchLine = {
+  line: number;
+  po_line_id: string | null;
+  po_description: string | null;
+  source: "alias" | "text" | "none";
+  score: number;
+  issues: string[];
+  candidates: string[];
+  ordered: string | null;
+  received: string | null;
+  billed_before: string | null;
+  po_unit_price: string | null;
+  overcharge: string;
+};
+
+export type InvoiceMatch = {
+  po_id: string; po_no: string; flags: string[]; overcharge: string; lines: MatchLine[];
+};
+
+export type OrderSummary = {
+  id: string; po_no: string; department_id: string; vendor_name: string; vendor_tax_code: string;
+  currency: string; created_at: string;
+};
+
+export type OrderLine = {
+  id: string; description: string; quantity: string; unit_price: string; vat_rate: string | null;
+  received: string; billed: string;
+};
+
+export type OrderDetail = OrderSummary & { can_receive: boolean; lines: OrderLine[] };
 
 export type Violation = { code: string; message: string; start: number; end: number };
 

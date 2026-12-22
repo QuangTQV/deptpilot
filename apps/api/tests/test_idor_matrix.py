@@ -7,6 +7,7 @@ import asyncio
 import uuid
 from collections.abc import Coroutine
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from fastapi.testclient import TestClient
 from app.core import queue
 from app.core.crypto import encrypt_text
 from app.db.session import get_sessionmaker
+from app.modules.accounting import procurement
 from app.modules.accounting import service as accounting
 from app.modules.hr.models import Employee
 from app.modules.marketing import service as marketing
@@ -33,6 +35,7 @@ OUTSIDERS = {
         ("MARKETING", "employee"),
     ],
     "invoice": [("HR", "manager"), ("MARKETING", "manager"), ("ENGINEERING", "employee")],
+    "order": [("HR", "manager"), ("MARKETING", "manager"), ("ENGINEERING", "employee")],
     "job": [("ENGINEERING", "employee"), ("HR", "manager"), ("ACCOUNTING", "manager")],
     "approval": [("ENGINEERING", "employee"), ("MARKETING", "manager")],
     "sensitive": [("HR", "manager"), ("HR", "staff"), ("ACCOUNTING", "manager")],
@@ -56,6 +59,15 @@ async def _records(owner: uuid.UUID, writer: uuid.UUID) -> dict[str, str]:
         eng = await session.scalar(select(Department.id).where(Department.name == "ENGINEERING"))
     assert eng is not None
     invoice = await accounting.create(owner, eng, "a.pdf", "invoices/a.pdf")
+    order = await procurement.create_order(
+        actor_id=writer,
+        department_id=eng,
+        po_no="PO-IDOR",
+        vendor_name="NCC",
+        vendor_tax_code="0101234567",
+        currency="VND",
+        lines=[procurement.NewLine("Giấy A4", Decimal(1), Decimal(1000))],
+    )
     draft = await marketing.create(writer, "facebook", "t", "DeptPilot bài nháp.")
     async with get_sessionmaker()() as session, session.begin():
         employee = Employee(
@@ -89,6 +101,7 @@ async def _records(owner: uuid.UUID, writer: uuid.UUID) -> dict[str, str]:
     queue.set_sender(None)
     return {
         "invoice": str(invoice.id),
+        "order": str(order.id),
         "draft": str(draft.id),
         "job": str(job),
         "employee": str(employee_id),
@@ -108,6 +121,13 @@ def _cells() -> list[tuple[str, str, str, str]]:
             ("invoice", "GET", "/accounting/invoices/{invoice}", f"{dept}:{role}"),
             ("invoice", "GET", "/accounting/invoices/{invoice}/file", f"{dept}:{role}"),
             ("invoice", "PATCH", "/accounting/invoices/{invoice}", f"{dept}:{role}"),
+            ("invoice", "PUT", "/accounting/invoices/{invoice}/order", f"{dept}:{role}"),
+            ("invoice", "POST", "/accounting/invoices/{invoice}/items", f"{dept}:{role}"),
+        ]
+    for dept, role in OUTSIDERS["order"]:
+        cells += [
+            ("order", "GET", "/accounting/orders/{order}", f"{dept}:{role}"),
+            ("order", "POST", "/accounting/orders/{order}/receipts", f"{dept}:{role}"),
         ]
     for dept, role in OUTSIDERS["job"]:
         cells.append(("job", "GET", "/chat/jobs/{job}", f"{dept}:{role}"))
@@ -128,7 +148,11 @@ def _cells() -> list[tuple[str, str, str, str]]:
     return cells
 
 
+_ANY_ID = "00000000-0000-0000-0000-000000000001"
 BODIES = {
+    "/accounting/invoices/{invoice}/order": {"po_id": None},
+    "/accounting/invoices/{invoice}/items": {"line": 0, "po_line_id": _ANY_ID},
+    "/accounting/orders/{order}/receipts": {"lines": [{"po_line_id": _ANY_ID, "quantity": "1"}]},
     "/marketing/drafts/{draft}": {"body": "DeptPilot sửa trái phép."},
     "/accounting/invoices/{invoice}": {"fields": {"invoice_no": "9999999"}},
 }

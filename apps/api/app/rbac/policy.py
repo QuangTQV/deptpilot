@@ -22,6 +22,10 @@ ALL_PERMISSIONS: frozenset[str] = frozenset(
         "invoice:review",
         "invoice:export",
         "limits:manage",
+        "po:read",
+        "po:manage",
+        "receipt:create",
+        "match:override",
         "draft:read",
         "draft:create",
         "draft:approve",
@@ -41,6 +45,8 @@ EVERYONE: frozenset[str] = frozenset(
         "policy:read",
         "invoice:upload",
         "invoice:read",
+        "po:read",
+        "receipt:create",
     }
 )
 
@@ -48,9 +54,16 @@ EVERYONE: frozenset[str] = frozenset(
 DEPARTMENT_ROLE_PERMISSIONS: dict[tuple[str, str], frozenset[str]] = {
     ("HR", "staff"): frozenset({"leave:approve", "policy:manage"}),
     ("HR", "manager"): frozenset({"leave:approve", "policy:manage", "audit:read"}),
-    ("ACCOUNTING", "staff"): frozenset({"invoice:review", "invoice:export"}),
+    ("ACCOUNTING", "staff"): frozenset({"invoice:review", "invoice:export", "po:manage"}),
     ("ACCOUNTING", "manager"): frozenset(
-        {"invoice:review", "invoice:export", "limits:manage", "audit:read"}
+        {
+            "invoice:review",
+            "invoice:export",
+            "po:manage",
+            "match:override",
+            "limits:manage",
+            "audit:read",
+        }
     ),
     ("MARKETING", "staff"): frozenset({"draft:read", "draft:create", "metrics:upload"}),
     ("MARKETING", "manager"): frozenset(

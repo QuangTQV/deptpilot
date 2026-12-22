@@ -3,6 +3,22 @@ required_fields: [invoice_no, issue_date, seller_tax_code, total_amount]
 vat_rates: [0, 5, 8, 10]          # rates change over time: keep configurable
 amount_tolerance: 1               # currency units for LINE_SUM_MISMATCH / TOTAL_MISMATCH
 confidence_threshold: 0.8
+vision: false                     # also send scanned pages to the model (needs a vision model)
 max_age_days: 730                 # DATE_TOO_OLD
 max_upload_bytes: 10485760        # 10 MB
 allowed_extensions: [.pdf, .png, .jpg, .jpeg]
+
+# Three-way matching: invoice against purchase order and goods received (ADR-0014).
+matching:
+  min_score: 0.5                  # below this a line is reported as not on the order
+  ambiguity_margin: 0.05          # two candidates this close need a person
+  price_tolerance_pct: 0.5
+  abbreviations:                  # applied after accents are removed
+    vp: van phong
+    vpp: van phong pham
+    bp: ban phim
+    mt: may tinh
+    dv: dich vu
+    vs: ve sinh
+    kd: khong day
+    hs: ho so

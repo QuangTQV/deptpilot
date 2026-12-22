@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.db.session import get_sessionmaker
 from app.modules.accounting import service
 from app.modules.accounting.models import Invoice
-from app.rbac.policy import Resource
+from app.rbac.policy import Resource, authorize
 from app.tools.base import Tool, ToolContext, ToolInputError
 from app.tools.registry import registry
 
@@ -87,6 +87,29 @@ class GetInvoiceStatus(Tool):
         }
 
 
+class CheckInvoiceMatch(GetInvoiceStatus):
+    name: ClassVar[str] = "check_invoice_match"
+    description: ClassVar[str] = (
+        "Đối chiếu một hóa đơn với đơn đặt hàng và số lượng đã nhận: dòng nào lệch giá, tính dư "
+        "số lượng hoặc không có trong đơn, và số tiền có nguy cơ trả dư."
+    )
+
+    async def run(self, ctx: ToolContext, args: BaseModel) -> dict[str, Any]:
+        assert isinstance(args, InvoiceRef)
+        invoice = await _invoice(args.invoice_id)
+        if not invoice.match:
+            return {"summary": "Hóa đơn này không gắn với đơn đặt hàng nào."}
+        issues = [ln for ln in invoice.match["lines"] if ln["issues"]]
+        return {
+            "summary": (
+                f"Đối chiếu với {invoice.match['po_no']}: {len(issues)} dòng lệch, "
+                f"nguy cơ trả dư {invoice.match['overcharge']} {invoice.currency or ''}."
+            ),
+            "flags": invoice.match["flags"],
+            "lines": issues,
+        }
+
+
 class ListIn(BaseModel):
     limit: int = Field(default=20, ge=1, le=100)
 
@@ -131,6 +154,10 @@ class DecideIn(BaseModel):
         pattern=r"^[0-9a-f]{64}$", description="fields_hash shown on the invoice detail"
     )
     reason: str = Field(default="", max_length=200)
+    override: bool = Field(
+        default=False,
+        description="Manager only: accept price/quantity differences against the order",
+    )
 
 
 class _Decide(Tool):
@@ -149,12 +176,13 @@ class _Decide(Tool):
         invoice = await _invoice(args.invoice_id)
         if invoice.status not in service.REVIEWABLE:
             raise ToolInputError("Hóa đơn không ở trạng thái chờ duyệt.")
-        if service.fields_hash(invoice.extracted) != args.fields_hash:
+        if service.fields_hash(invoice.extracted, invoice.match) != args.fields_hash:
             raise ToolInputError("Hóa đơn đã thay đổi; hãy mở lại chi tiết trước khi quyết định.")
         if invoice.uploader_id == ctx.user.id:
             raise ToolInputError("Không thể tự duyệt hóa đơn mình tải lên.")
         flags = invoice.validation.get("flags", [])
-        blocking = [f for f in flags if not f.startswith(service.ACKNOWLEDGEABLE)]
+        await self._check_override(ctx, args)
+        blocking = service.blocking_flags(flags, args.override)
         if self.approve and blocking:
             raise ToolInputError("Còn lỗi phải sửa trước khi duyệt: " + ", ".join(blocking))
         verb = "Duyệt" if self.approve else "Từ chối"
@@ -162,10 +190,21 @@ class _Decide(Tool):
             f"{verb} hóa đơn số {invoice.invoice_no or '?'} "
             f"({invoice.total_amount or '?'} {invoice.currency or ''}); "
             f"cảnh báo: {', '.join(flags) or 'không'}."
+            + (f" Chấp nhận ngoại lệ, lý do: {args.reason.strip()}." if args.override else "")
         )
+
+    async def _check_override(self, ctx: ToolContext, args: DecideIn) -> None:
+        if not args.override:
+            return
+        scope = await _accounting("invoice", None, args.invoice_id)
+        if not authorize(ctx.user, "match:override", scope).allow:
+            raise ToolInputError("Chỉ quản lý kế toán được chấp nhận chênh lệch với đơn hàng.")
+        if len(args.reason.strip()) < 10:
+            raise ToolInputError("Hãy ghi lý do chấp nhận chênh lệch (ít nhất 10 ký tự).")
 
     async def run(self, ctx: ToolContext, args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, DecideIn)
+        await self._check_override(ctx, args)
         try:
             invoice = await service.decide(
                 args.invoice_id,
@@ -173,6 +212,7 @@ class _Decide(Tool):
                 approve=self.approve,
                 expected_hash=args.fields_hash,
                 reason=args.reason,
+                override=args.override,
             )
         except service.InvoiceError as exc:
             raise ToolInputError(str(exc)) from exc
@@ -228,6 +268,7 @@ def register() -> None:
     for tool in (
         UploadInvoice(),
         GetInvoiceStatus(),
+        CheckInvoiceMatch(),
         ListNeedingReview(),
         ApproveInvoice(),
         RejectInvoice(),

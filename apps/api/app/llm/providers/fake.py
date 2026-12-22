@@ -213,6 +213,7 @@ def demo_agent_rule(task: str, req: ChatRequest) -> ChatResponse | None:
 _INVOICE_LABELS: list[tuple[str, str]] = [
     ("invoice_series", r"^ky hieu"),
     ("invoice_no", r"^so\b"),
+    ("po_no", r"^don dat hang"),
     ("seller_name", r"^don vi ban"),
     ("buyer_tax_code", r"^ma so thue nguoi mua"),
     ("seller_tax_code", r"^ma so thue"),

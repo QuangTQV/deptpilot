@@ -27,6 +27,7 @@ const NAV: { href: string; label: string; perm?: string }[] = [
   { href: "/leaves", label: "Nghỉ phép", perm: "leave:read_own" },
   { href: "/documents", label: "Tài liệu chính sách", perm: "policy:read" },
   { href: "/invoices", label: "Hóa đơn", perm: "invoice:read" },
+  { href: "/orders", label: "Đơn đặt hàng", perm: "po:read" },
   { href: "/drafts", label: "Bài nháp", perm: "draft:read" },
   { href: "/feed", label: "Bảng tin (sandbox)", perm: "draft:read" },
   { href: "/campaigns", label: "Phân tích chiến dịch", perm: "metrics:upload" },

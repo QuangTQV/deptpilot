@@ -36,3 +36,4 @@ drafts_by_status = Gauge(
 )
 invoice_processed_total = Counter("invoice_processed_total", "Invoices processed", ["status"])
 draft_validation_total = Counter("draft_validation_total", "Draft validations", ["result"])
+po_match_total = Counter("po_match_total", "Invoice to order comparisons", ["result"])

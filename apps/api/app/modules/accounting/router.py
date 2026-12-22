@@ -19,7 +19,7 @@ from app.core import audit, pagination
 from app.core.errors import AppError
 from app.core.storage import get_store
 from app.db.session import get_sessionmaker
-from app.modules.accounting import service
+from app.modules.accounting import orders_api, service
 from app.modules.accounting.models import ExpenseLimit, Invoice
 from app.rbac.policy import Principal, Resource, authorize
 from app.tools.base import ToolContext
@@ -27,6 +27,7 @@ from app.tools.registry import registry
 from app.tools.runner import ToolRunner
 
 router = APIRouter(prefix="/accounting", tags=["accounting"])
+router.include_router(orders_api.router)
 _EXPORT_KEY = re.compile(r"^exports/[0-9a-f]{32}\.(csv|xlsx)$")
 
 
@@ -156,9 +157,40 @@ async def detail(invoice_id: uuid.UUID, user: CurrentUser) -> dict[str, Any]:
         "source_type": invoice.source_type,
         "extracted": invoice.extracted,
         "confidence": invoice.confidence,
-        "fields_hash": service.fields_hash(invoice.extracted),
+        "fields_hash": service.fields_hash(invoice.extracted, invoice.match),
+        "match": invoice.match or None,
         "error": invoice.error,
     }
+
+
+class LinkIn(BaseModel):
+    po_id: uuid.UUID | None
+
+
+@router.put("/invoices/{invoice_id}/order")
+async def link_order(invoice_id: uuid.UUID, body: LinkIn, user: CurrentUser) -> dict[str, Any]:
+    await _load_scoped(invoice_id, user, "invoice:review", owner_counts=False)
+    try:
+        return {"flags": await service.link_order(invoice_id, user.id, body.po_id)}
+    except service.InvoiceError as exc:
+        raise _error(exc) from exc
+
+
+class ConfirmItemIn(BaseModel):
+    line: int = Field(ge=0, le=500)
+    po_line_id: uuid.UUID
+
+
+@router.post("/invoices/{invoice_id}/items")
+async def confirm_item(
+    invoice_id: uuid.UUID, body: ConfirmItemIn, user: CurrentUser
+) -> dict[str, Any]:
+    await _load_scoped(invoice_id, user, "invoice:review", owner_counts=False)
+    try:
+        flags = await service.confirm_item(invoice_id, user.id, body.line, body.po_line_id)
+    except service.InvoiceError as exc:
+        raise _error(exc) from exc
+    return {"flags": flags}
 
 
 class EditIn(BaseModel):
@@ -191,6 +223,7 @@ async def _tool(user: Principal, name: str, args: dict[str, Any]) -> dict[str, A
 class DecisionIn(BaseModel):
     fields_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     reason: str = Field(default="", max_length=200)
+    override: bool = False
 
 
 @router.post("/invoices/{invoice_id}/approve")

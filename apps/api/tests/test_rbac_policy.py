@@ -22,7 +22,9 @@ BASE = [
     "leave:cancel_own",
     "leave:create",
     "leave:read_own",
+    "po:read",
     "policy:read",
+    "receipt:create",
 ]
 
 # Changing who can do what must change this snapshot on purpose.
@@ -31,9 +33,17 @@ EXPECTED = {
     ("HR", "staff"): sorted([*BASE, "leave:approve", "policy:manage"]),
     ("HR", "manager"): sorted([*BASE, "leave:approve", "policy:manage", "audit:read"]),
     ("ACCOUNTING", "employee"): BASE,
-    ("ACCOUNTING", "staff"): sorted([*BASE, "invoice:review", "invoice:export"]),
+    ("ACCOUNTING", "staff"): sorted([*BASE, "invoice:review", "invoice:export", "po:manage"]),
     ("ACCOUNTING", "manager"): sorted(
-        [*BASE, "invoice:review", "invoice:export", "limits:manage", "audit:read"]
+        [
+            *BASE,
+            "invoice:review",
+            "invoice:export",
+            "po:manage",
+            "match:override",
+            "limits:manage",
+            "audit:read",
+        ]
     ),
     ("MARKETING", "employee"): BASE,
     ("MARKETING", "staff"): sorted([*BASE, "draft:read", "draft:create", "metrics:upload"]),

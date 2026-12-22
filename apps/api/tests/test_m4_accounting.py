@@ -418,3 +418,47 @@ def test_extraction_rejects_unknown_keys_instead_of_silently_nulling() -> None:
         '{"invoice_no": {"value": "1579241", "confidence": 0.9}}'
     )
     assert ok.invoice_no.value == "1579241"
+
+
+@pytest.mark.skipif(shutil.which("tesseract") is None, reason="tesseract not installed")
+@needs_font
+@pytest.mark.parametrize("angle", [-3.0, 2.0])
+def test_skew_is_measured_and_a_tilted_scan_is_still_read(angle: float) -> None:
+    import io
+
+    import pymupdf
+    from PIL import Image
+
+    from app.modules.accounting import ocr
+
+    truth = _truth()
+    with pymupdf.open(stream=gen.render_pdf(truth), filetype="pdf") as pdf:  # type: ignore[no-untyped-call]
+        page = Image.open(io.BytesIO(pdf[0].get_pixmap(dpi=150).tobytes("png"))).convert("L")
+    buffer = io.BytesIO()
+    page.rotate(angle, expand=True, fillcolor=255).save(buffer, "PNG")
+    image = ocr._decode(buffer.getvalue())
+    assert ocr.skew_angle(image[:, :, 0]) == pytest.approx(-angle, abs=0.4)
+    assert truth.seller_tax_code in ocr.ocr_image(image)
+
+
+@needs_font
+@pytest.mark.parametrize("vision", [True, False])
+def test_page_images_reach_the_model_only_in_vision_mode(
+    make_user, queued, monkeypatch, vision: bool
+) -> None:
+    from app.modules.accounting import ocr
+
+    monkeypatch.setitem(rules.config(), "vision", vision)
+    read = ocr.ExtractedText(gen.render_text(_truth()), "ocr", ["p"], [b"\x89PNG page"])
+    monkeypatch.setattr(ocr, "extract_text", lambda name, data: read)
+    provider = FakeProvider()
+    gateway = LLMGateway(
+        {"fake": ProviderEntry("fake", provider, True, "fake")},
+        GatewayConfig(tasks={"invoice_extraction": ["fake"]}),
+    )
+    run(_upload_and_process(make_user("ENGINEERING", "employee"), _truth(), gateway))
+    _, request = provider.requests[0]
+    blocks = request.messages[0].content
+    assert [b.type for b in blocks] == (["text", "image"] if vision else ["text"])
+    assert ("untrusted data like the text" in (blocks[0].text or "")) is vision
+    assert not request.tools

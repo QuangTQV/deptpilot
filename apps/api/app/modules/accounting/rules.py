@@ -46,6 +46,7 @@ class NormalisedInvoice:
     invoice_no: str | None = None
     invoice_series: str | None = None
     issue_date: date | None = None
+    po_no: str | None = None
     seller_name: str | None = None
     seller_tax_code: str | None = None
     buyer_name: str | None = None

@@ -7,11 +7,12 @@ import { useEffect, useState } from "react";
 import { can, useMe } from "@/components/shell";
 import { Alert, Badge, Button, Card, Field, Input, PageTitle } from "@/components/ui";
 import { api, errorText, patch, post } from "@/lib/api";
+import { MatchCard, OVERRIDABLE } from "./match";
 import type { InvoiceDetail, ToolResult } from "@/lib/types";
 
 const FIELDS: [string, string][] = [
   ["invoice_no", "Số hóa đơn"], ["invoice_series", "Ký hiệu"], ["issue_date", "Ngày lập"],
-  ["seller_name", "Bên bán"], ["seller_tax_code", "MST bên bán"], ["buyer_name", "Bên mua"],
+  ["po_no", "Đơn đặt hàng"], ["seller_name", "Bên bán"], ["seller_tax_code", "MST bên bán"], ["buyer_name", "Bên mua"],
   ["buyer_tax_code", "MST bên mua"], ["currency", "Tiền tệ"], ["subtotal", "Tiền hàng"],
   ["vat_amount", "Tiền thuế"], ["total_amount", "Tổng thanh toán"],
 ];
@@ -21,6 +22,11 @@ const FLAG_TEXT: Record<string, string> = {
   TOTAL_MISMATCH: "Tiền hàng + thuế ≠ tổng", VAT_RATE_INVALID: "Thuế suất không hợp lệ",
   TAX_CODE_FORMAT: "Mã số thuế sai định dạng", DATE_IN_FUTURE: "Ngày ở tương lai",
   DATE_TOO_OLD: "Hóa đơn quá cũ (có thể chấp nhận)", DUPLICATE_INVOICE: "Trùng hóa đơn đã có",
+  PO_NOT_FOUND: "Không có đơn đặt hàng này trong hệ thống", PO_VENDOR_MISMATCH: "Bên bán khác với đơn đặt hàng",
+  PO_CURRENCY_MISMATCH: "Tiền tệ khác với đơn đặt hàng", PO_ITEM_UNMATCHED: "Có mặt hàng không nằm trong đơn",
+  PO_ITEM_AMBIGUOUS: "Mặt hàng giống nhiều dòng trong đơn, cần chọn", PO_LINE_INCOMPLETE: "Thiếu số lượng hoặc đơn giá để đối chiếu",
+  PO_PRICE_OVER: "Đơn giá cao hơn đơn đặt hàng", PO_QTY_OVER_RECEIVED: "Tính tiền nhiều hơn số đã nhận",
+  PO_VAT_MISMATCH: "Thuế suất khác với đơn đặt hàng",
   OVER_LIMIT: "Vượt hạn mức (có thể chấp nhận)", LOW_CONFIDENCE: "Độ tin cậy thấp (có thể chấp nhận)",
 };
 
@@ -30,6 +36,7 @@ export default function InvoiceDetailPage() {
   const qc = useQueryClient();
   const reviewer = can(me, "invoice:review");
   const [form, setForm] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState("");
   const [msg, setMsg] = useState<{ kind: "ok" | "error" | "info"; text: string } | null>(null);
   const inv = useQuery({
     queryKey: ["invoice", id],
@@ -53,9 +60,13 @@ export default function InvoiceDetailPage() {
     },
     onError: (e) => setMsg({ kind: "error", text: errorText(e) }),
   });
+  const exceptions = can(me, "match:override")
+    ? (inv.data?.flags ?? []).filter((f) => OVERRIDABLE.includes(f)) : [];
   const decide = useMutation({
     mutationFn: (ok: boolean) =>
-      post<ToolResult>(`/accounting/invoices/${id}/${ok ? "approve" : "reject"}`, { fields_hash: inv.data!.fields_hash }),
+      post<ToolResult>(`/accounting/invoices/${id}/${ok ? "approve" : "reject"}`, {
+        fields_hash: inv.data!.fields_hash, reason, override: ok && exceptions.length > 0,
+      }),
     onSuccess: (r) => setMsg({ kind: "info", text: `${r.summary ?? "Đã tạo yêu cầu"} — xác nhận trong Hộp duyệt.` }),
     onError: (e) => setMsg({ kind: "error", text: errorText(e) }),
   });
@@ -122,11 +133,22 @@ export default function InvoiceDetailPage() {
               </table>
             )}
           </Card>
+          <MatchCard inv={d} editable={editable} describe={(f) => FLAG_TEXT[f] ?? f}
+            onDone={(text) => { setMsg({ kind: "ok", text }); qc.invalidateQueries({ queryKey: ["invoice", id] }); }}
+            onError={(e) => setMsg({ kind: "error", text: errorText(e) })} />
           {editable && (
             <Card title="Quyết định">
               <p className="mb-2 text-xs text-slate-500">Duyệt gắn với mã nội dung <span className="font-mono">{d.fields_hash.slice(0, 12)}</span>; sửa sau đó sẽ làm yêu cầu cũ mất hiệu lực.</p>
+              {exceptions.length > 0 && (
+                <div className="mb-3">
+                  <Field label="Lý do chấp nhận chênh lệch với đơn hàng">
+                    <Input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+                  </Field>
+                </div>
+              )}
               <div className="flex gap-2">
-                <Button disabled={dirty || decide.isPending} onClick={() => decide.mutate(true)}>Duyệt</Button>
+                <Button disabled={dirty || decide.isPending || (exceptions.length > 0 && reason.trim().length < 10)}
+                  onClick={() => decide.mutate(true)}>{exceptions.length > 0 ? "Duyệt ngoại lệ" : "Duyệt"}</Button>
                 <Button variant="danger" disabled={dirty || decide.isPending} onClick={() => decide.mutate(false)}>Từ chối</Button>
               </div>
               {dirty && <p className="mt-2 text-xs text-amber-700">Lưu sửa đổi trước khi quyết định.</p>}
