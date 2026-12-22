@@ -19,7 +19,7 @@ export default function InvoicesPage() {
   const list = useQuery({
     queryKey: ["invoices", status, before],
     queryFn: () => api<Page<InvoiceSummary>>(`/accounting/invoices?limit=20${status ? `&status=${status}` : ""}${before ? `&before=${before}` : ""}`),
-    refetchInterval: (q) => (q.state.data?.items.some((i) => ["queued", "processing"].includes(i.status)) ? 2000 : false),
+    refetchInterval: (q) => (q.state.data?.items.some((i) => ["uploaded", "processing"].includes(i.status)) ? 2000 : false),
   });
   const exp = useMutation({
     mutationFn: (format: "csv" | "xlsx") => post<ToolResult>("/accounting/exports", { format }),
@@ -55,7 +55,7 @@ export default function InvoicesPage() {
       <Card title="Danh sách" actions={<>
         <Select aria-label="Trạng thái" value={status} onChange={(e) => { setStatus(e.target.value); setCursor([]); }}>
           <option value="">Tất cả</option>
-          {["queued", "processing", "needs_review", "validated", "approved", "rejected", "exported", "failed"].map((s) => <option key={s}>{s}</option>)}
+          {["uploaded", "processing", "needs_review", "validated", "approved", "rejected", "exported", "failed"].map((s) => <option key={s}>{s}</option>)}
         </Select>
         {can(me, "invoice:export") && <>
           <Button variant="outline" onClick={() => exp.mutate("csv")}>Xuất CSV</Button>

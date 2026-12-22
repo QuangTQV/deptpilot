@@ -2,7 +2,9 @@
 department scoping, scheduled publishing to the sandbox, CSV guards, narrative post-check."""
 
 import asyncio
+from collections.abc import Coroutine
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import select
@@ -17,7 +19,7 @@ from tests.conftest import login
 CLEAN = "DeptPilot giúp phòng ban làm việc gọn hơn. #DeptPilot"
 
 
-def run(coro):  # type: ignore[no-untyped-def]
+def run[T](coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 

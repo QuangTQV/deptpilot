@@ -78,6 +78,13 @@ test("invoice: upload, review, approve, export; other department denied", async 
   await page.goto(invoiceUrl);
   await expect(page.getByText(/validated|needs_review/).first()).toBeVisible({ timeout: 60_000 });
   await expect(page.getByLabel(/Số hóa đơn/)).not.toHaveValue("");
+  // The original must be frameable by our own page and render in the browser's PDF viewer
+  // (a CSP of default-src 'none' alone, i.e. object-src 'none', left this pane blank).
+  const original = await page.request.get(`/api/accounting/invoices/${invoiceId}/file`);
+  expect(original.status()).toBe(200);
+  expect(original.headers()["x-frame-options"] ?? "SAMEORIGIN").toBe("SAMEORIGIN");
+  expect(original.headers()["content-security-policy"]).toContain("frame-ancestors 'self'");
+  expect(original.headers()["content-security-policy"]).toContain("object-src 'self'");
   await page.getByRole("button", { name: "Duyệt" }).click();
   await expect(page.getByText("xác nhận trong Hộp duyệt")).toBeVisible();
   await confirmNewest(page);
@@ -137,6 +144,17 @@ test("HR: chat answers, a leave request needs confirmation and HR approval", asy
   await expect(row).toHaveCount(0); // leaves the "waiting" filter
   await page.getByLabel("Trạng thái").selectOption("approved");
   await expect(page.getByRole("row").filter({ hasText: day }).filter({ hasText: "approved" })).toBeVisible();
+
+  // The employee cancels it in chat by naming the date (and so returns the days: repeated
+  // runs on one database would otherwise use up the year's balance).
+  await login(page, "nam.ta@deptpilot.example.com");
+  await page.goto("/chat");
+  await page.getByLabel("Tin nhắn").fill(`Hủy đơn nghỉ ngày ${day}`);
+  await page.getByRole("button", { name: "Gửi" }).click();
+  const cancelCard = page.getByTestId("chat-approval").last();
+  await expect(cancelCard).toContainText(`Hủy đơn nghỉ ${day}`, { timeout: 30_000 });
+  await cancelCard.getByRole("button", { name: "Xác nhận" }).click();
+  await expect(page.getByText(/Đã hủy đơn nghỉ/)).toBeVisible();
 });
 
 test("Marketing: violations are highlighted; draft is approved and scheduled", async ({ page }) => {

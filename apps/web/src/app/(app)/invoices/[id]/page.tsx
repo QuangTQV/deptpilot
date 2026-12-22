@@ -34,7 +34,7 @@ export default function InvoiceDetailPage() {
   const inv = useQuery({
     queryKey: ["invoice", id],
     queryFn: () => api<InvoiceDetail>(`/accounting/invoices/${id}`),
-    refetchInterval: (q) => (["queued", "processing"].includes(q.state.data?.status ?? "") ? 2000 : false),
+    refetchInterval: (q) => (["uploaded", "processing"].includes(q.state.data?.status ?? "") ? 2000 : false),
   });
   useEffect(() => {
     const ex = inv.data?.extracted;

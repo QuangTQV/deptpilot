@@ -5,7 +5,9 @@ these cells; a skipped cell counts as a failure there."""
 
 import asyncio
 import uuid
+from collections.abc import Coroutine
 from datetime import date
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,7 +40,7 @@ OUTSIDERS = {
 }
 
 
-def _run(coro):  # type: ignore[no-untyped-def]
+def _run[T](coro: Coroutine[Any, Any, T]) -> T:
     return asyncio.run(coro)
 
 

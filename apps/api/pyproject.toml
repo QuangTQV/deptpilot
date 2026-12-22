@@ -76,6 +76,11 @@ files = ["app", "tests"]
 module = ["app.core.*", "app.rbac.*", "app.agent.*"]
 strict = true
 
+# The eval package lives at the repo root (imported by tests via sys.path).
+[[tool.mypy.overrides]]
+module = ["eval.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -108,11 +113,14 @@ allow_indirect_imports = true
 known-first-party = ["app"]
 known-third-party = ["alembic"]
 
+# Tests: pytest fixtures and helpers are loosely typed; real errors (attr, arg, call) still fail.
 [[tool.mypy.overrides]]
 module = ["tests.*"]
 disallow_untyped_defs = false
+disallow_untyped_calls = false
 check_untyped_defs = true
-disable_error_code = ["no-untyped-def"]
+warn_unused_ignores = false
+disable_error_code = ["no-untyped-def", "no-any-return", "type-arg"]
 
 [[tool.mypy.overrides]]
 module = ["celery", "celery.*"]
