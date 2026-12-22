@@ -5,6 +5,7 @@ provider chain serves a task. This module never imports a vendor SDK.
 """
 
 import asyncio
+import json
 import logging
 import os
 import random
@@ -79,7 +80,14 @@ def _build_provider(spec: dict[str, Any]) -> tuple[Any, str]:
         if not base_url:
             return None, model
         api_key = os.environ.get(spec.get("api_key_env", ""), "") or None
-        return OpenAICompatProvider(base_url=base_url, model=model, api_key=api_key), model
+        extra_raw = os.environ.get(spec.get("extra_body_env", ""), "")
+        extra = json.loads(extra_raw) if extra_raw else spec.get("extra_body")
+        if extra is not None and not isinstance(extra, dict):
+            raise ValueError(f"{spec.get('extra_body_env')} must be a JSON object")
+        provider = OpenAICompatProvider(
+            base_url=base_url, model=model, api_key=api_key, extra_body=extra
+        )
+        return provider, model
     raise ValueError(f"unknown provider type {kind!r}")
 
 
@@ -221,8 +229,8 @@ class LLMGateway:
             usage.input_tokens * price.get("input", 0.0)
             + usage.output_tokens * price.get("output", 0.0)
         ) / 1_000_000
-        if cost:
-            metrics.llm_cost_usd_total.labels(model).inc(cost)
+        # Always touch the series, so a free or unpriced model shows $0 instead of "No data".
+        metrics.llm_cost_usd_total.labels(model).inc(cost)
 
 
 def _text(response: ChatResponse) -> str:

@@ -17,20 +17,22 @@ agent_steps = Histogram(
 )
 tool_calls_total = Counter("tool_calls_total", "Tool calls", ["tool", "status"])
 approvals_total = Counter("approvals_total", "Approval transitions", ["status"])
-queue_depth = Gauge("queue_depth", "Agent jobs waiting in the queue", multiprocess_mode="livemax")
+queue_depth = Gauge(
+    "queue_depth", "Agent jobs waiting in the queue", multiprocess_mode="livemostrecent"
+)
 approvals_pending = Gauge(
-    "approvals_pending", "Approvals waiting for a decision", multiprocess_mode="livemax"
+    "approvals_pending", "Approvals waiting for a decision", multiprocess_mode="livemostrecent"
 )
 approvals_oldest_pending_seconds = Gauge(
     "approvals_oldest_pending_seconds",
     "Age of the oldest pending approval",
-    multiprocess_mode="livemax",
+    multiprocess_mode="livemostrecent",
 )
 invoices_by_status = Gauge(
-    "invoices_by_status", "Invoices per status", ["status"], multiprocess_mode="livemax"
+    "invoices_by_status", "Invoices per status", ["status"], multiprocess_mode="livemostrecent"
 )
 drafts_by_status = Gauge(
-    "drafts_by_status", "Content drafts per status", ["status"], multiprocess_mode="livemax"
+    "drafts_by_status", "Content drafts per status", ["status"], multiprocess_mode="livemostrecent"
 )
 invoice_processed_total = Counter("invoice_processed_total", "Invoices processed", ["status"])
 draft_validation_total = Counter("draft_validation_total", "Draft validations", ["result"])

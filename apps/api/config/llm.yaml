@@ -10,6 +10,7 @@ providers:
     base_url_env: LOCAL_LLM_BASE_URL
     api_key_env: LOCAL_LLM_API_KEY
     model_env: LOCAL_LLM_MODEL
+    extra_body_env: LOCAL_LLM_EXTRA_BODY
     model: qwen2.5-7b-instruct
   remote:
     type: openai_compat
@@ -17,6 +18,7 @@ providers:
     base_url_env: REMOTE_LLM_BASE_URL
     api_key_env: REMOTE_LLM_API_KEY
     model_env: REMOTE_LLM_MODEL
+    extra_body_env: REMOTE_LLM_EXTRA_BODY
     model: gpt-4o-mini
 
 # LLM_PROVIDER_CHAIN (comma separated) overrides every task's chain, e.g. "local,remote".

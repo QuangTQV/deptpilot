@@ -92,6 +92,7 @@ class OpenAICompatProvider:
         query_params: dict[str, str] | None = None,
         max_tokens_param: str = "max_tokens",
         temperature_param: str | None = "temperature",
+        extra_body: dict[str, Any] | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -102,6 +103,9 @@ class OpenAICompatProvider:
         self.query_params = query_params or {}
         self.max_tokens_param = max_tokens_param
         self.temperature_param = temperature_param
+        # Provider-specific request fields from config, e.g. {"reasoning": {"enabled": false}}
+        # for OpenRouter; never overrides model, messages, tools or the response format.
+        self.extra_body = extra_body or {}
 
     def _headers(self) -> dict[str, str]:
         if not self.api_key:
@@ -182,10 +186,9 @@ class OpenAICompatProvider:
         return result
 
     def _payload(self, req: ChatRequest, *, stream: bool = False) -> dict[str, Any]:
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "messages": self._messages(req),
-        }
+        payload: dict[str, Any] = dict(self.extra_body)
+        payload["model"] = self.model
+        payload["messages"] = self._messages(req)
         if self.temperature_param:
             payload[self.temperature_param] = req.temperature
         payload[self.max_tokens_param] = req.max_tokens
@@ -226,6 +229,14 @@ class OpenAICompatProvider:
         data = response.json()
         choice = data["choices"][0]
         message = choice["message"]
+        # Some upstreams (seen on OpenRouter) spend the whole budget on hidden reasoning and
+        # return no content with finish_reason "length" or "error". That is a failed call, not an
+        # empty answer: raise so the gateway retries or falls back.
+        if not message.get("content") and not message.get("tool_calls"):
+            if choice.get("finish_reason") in ("length", "error"):
+                raise ProviderUnavailable(
+                    f"empty completion (finish_reason={choice.get('finish_reason')})"
+                )
         blocks: list[Block] = []
         if message.get("content"):
             blocks.append(Block(type="text", text=message["content"]))

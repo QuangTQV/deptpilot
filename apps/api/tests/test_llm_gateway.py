@@ -103,3 +103,17 @@ def test_metrics_endpoint_has_low_cardinality_route_labels(client, monkeypatch) 
     body = client.get("/metrics", headers={"Authorization": "Bearer scrape-secret"}).text
     assert 'http_requests_total{method="GET",route="/health",status="200"}' in body
     assert "/no/such/thing/123" not in body
+
+
+def test_status_gauge_drops_vanished_status_to_zero() -> None:
+    """A status with no rows left reads 0, not its last count (dashboard showed a stale 1)."""
+    from prometheus_client import Gauge
+
+    from app.observability import db_gauges
+
+    gauge = Gauge("test_status_gauge", "test", ["status"])
+    db_gauges._seen["test"] = set()
+    db_gauges._set_statuses(gauge, "test", [("processing", 1), ("validated", 3)])
+    db_gauges._set_statuses(gauge, "test", [("validated", 4)])
+    assert gauge.labels("processing")._value.get() == 0
+    assert gauge.labels("validated")._value.get() == 4

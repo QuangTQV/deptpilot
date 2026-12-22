@@ -3,3 +3,5 @@ models:
   fake: { input: 0.0, output: 0.0 }
   gpt-4o-mini: { input: 0.15, output: 0.60 }
   qwen2.5-7b-instruct: { input: 0.0, output: 0.0 }
+  # OpenRouter list price on 2026-12-22 (https://openrouter.ai/api/v1/models).
+  qwen/qwen3.5-9b: { input: 0.085, output: 0.125 }
