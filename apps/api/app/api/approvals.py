@@ -72,7 +72,11 @@ async def _decide(approval_id: uuid.UUID, user: CurrentUser, approve: bool) -> d
             message,
             codes[outcome.status],
         )
-    return {"status": outcome.status, "message": outcome.message}
+    body: dict[str, object] = {"status": outcome.status, "message": outcome.message}
+    key = (outcome.result or {}).get("key")
+    if isinstance(key, str) and key.startswith("exports/"):
+        body["download"] = key.removeprefix("exports/")  # for GET /accounting/exports/{name}
+    return body
 
 
 @router.post("/approvals/{approval_id}/approve")

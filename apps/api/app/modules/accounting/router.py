@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.auth.deps import CurrentUser, enforce, require
-from app.core import audit
+from app.core import audit, pagination
 from app.core.errors import AppError
 from app.core.storage import get_store
 from app.db.session import get_sessionmaker
@@ -68,24 +68,24 @@ async def upload(
 async def list_invoices(
     user: CurrentUser,
     status: Annotated[str | None, Query(max_length=16)] = None,
-    before: Annotated[uuid.UUID | None, Query()] = None,
+    before: Annotated[str | None, Query(max_length=80, description="Keyset cursor")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, Any]:
     """Accounting reviewers see every invoice; everyone else only their own uploads."""
     scope = Resource("invoices", department_id=await service.accounting_department_id())
-    query = select(Invoice).order_by(Invoice.id.desc()).limit(limit)
+    query = pagination.apply(select(Invoice), Invoice.created_at, Invoice.id, before, limit)
     if not authorize(user, "invoice:review", scope).allow:
         await enforce(user, "invoice:read")
         query = query.where(Invoice.uploader_id == user.id)
     if status:
         query = query.where(Invoice.status == status)
-    if before:
-        query = query.where(Invoice.id < before)
     async with get_sessionmaker()() as session:
         rows = (await session.scalars(query)).all()
     return {
         "items": [_summary(i) for i in rows],
-        "next_cursor": str(rows[-1].id) if len(rows) == limit else None,
+        "next_cursor": pagination.encode(rows[-1].created_at, rows[-1].id)
+        if len(rows) == limit
+        else None,
     }
 
 
@@ -107,6 +107,39 @@ async def _load_scoped(
         ),
     )
     return invoice
+
+
+_MEDIA = {
+    ".pdf": "application/pdf",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+}
+
+
+@router.get("/invoices/{invoice_id}/file")
+async def invoice_file(invoice_id: uuid.UUID, user: CurrentUser) -> Response:
+    """The uploaded file, for side-by-side review. Same scope as the invoice itself."""
+    invoice = await _load_scoped(invoice_id, user, "invoice:read")
+    suffix = "." + invoice.file_name.rsplit(".", 1)[-1].lower() if "." in invoice.file_name else ""
+    data = get_store().get(invoice.file_key)
+    await audit.record(
+        "invoice.file_read",
+        actor_id=user.id,
+        resource_type="invoice",
+        resource_id=str(invoice_id),
+        decision="allow",
+    )
+    return Response(
+        data,
+        media_type=_MEDIA.get(suffix, "application/octet-stream"),
+        headers={
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        },
+    )
 
 
 @router.get("/invoices/{invoice_id}")

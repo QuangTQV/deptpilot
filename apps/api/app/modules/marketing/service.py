@@ -58,16 +58,27 @@ async def create(author_id: uuid.UUID, channel: str, title: str, body: str) -> C
     if channel not in brand.rules()["channels"]:
         raise DraftError("unknown_channel", f"Kênh không hỗ trợ: {channel}")
     async with get_sessionmaker()() as session, session.begin():
-        draft = ContentDraft(author_id=author_id, channel=channel, title=title[:200], body=body,
-                             status="draft", validation=_validation(body, channel))
+        draft = ContentDraft(
+            author_id=author_id,
+            channel=channel,
+            title=title[:200],
+            body=body,
+            status="draft",
+            validation=_validation(body, channel),
+        )
         session.add(draft)
-    await audit.record("draft.create", actor_id=author_id, resource_type="draft",
-                       resource_id=str(draft.id), decision="allow", details={"channel": channel})
+    await audit.record(
+        "draft.create",
+        actor_id=author_id,
+        resource_type="draft",
+        resource_id=str(draft.id),
+        decision="allow",
+        details={"channel": channel},
+    )
     return draft
 
 
-async def generate_body(brief: str, channel: str, context: list[str],
-                        gateway: LLMGateway) -> str:
+async def generate_body(brief: str, channel: str, context: list[str], gateway: LLMGateway) -> str:
     from app.agent.untrusted import UNTRUSTED_RULE, wrap
 
     rules = brand.rules()
@@ -85,8 +96,9 @@ async def generate_body(brief: str, channel: str, context: list[str],
     return "".join(b.text or "" for b in response.content if b.type == "text").strip()
 
 
-async def edit(draft_id: uuid.UUID, editor_id: uuid.UUID, body: str,
-               title: str | None = None) -> ContentDraft:
+async def edit(
+    draft_id: uuid.UUID, editor_id: uuid.UUID, body: str, title: str | None = None
+) -> ContentDraft:
     async with get_sessionmaker()() as session, session.begin():
         draft = await session.get(ContentDraft, draft_id, with_for_update=True)
         if draft is None:
@@ -105,9 +117,14 @@ async def edit(draft_id: uuid.UUID, editor_id: uuid.UUID, body: str,
             draft.approved_body_hash = None
             draft.approved_by = None
             draft.scheduled_at = None
-    await audit.record("draft.edit", actor_id=editor_id, resource_type="draft",
-                       resource_id=str(draft_id), decision="allow",
-                       details={"from_status": previous, "to_status": draft.status})
+    await audit.record(
+        "draft.edit",
+        actor_id=editor_id,
+        resource_type="draft",
+        resource_id=str(draft_id),
+        decision="allow",
+        details={"from_status": previous, "to_status": draft.status},
+    )
     return draft
 
 
@@ -123,13 +140,20 @@ async def submit(draft_id: uuid.UUID, author_id: uuid.UUID, expected_hash: str) 
         if not draft.validation.get("ok"):
             raise DraftError("violations", "Còn vi phạm luật thương hiệu.")
         draft.status = "submitted"
-    await audit.record("draft.submit", actor_id=author_id, resource_type="draft",
-                       resource_id=str(draft_id), decision="allow", details={})
+    await audit.record(
+        "draft.submit",
+        actor_id=author_id,
+        resource_type="draft",
+        resource_id=str(draft_id),
+        decision="allow",
+        details={},
+    )
     return draft
 
 
-async def decide(draft_id: uuid.UUID, manager_id: uuid.UUID, expected_hash: str, *,
-                 approve: bool, note: str = "") -> ContentDraft:
+async def decide(
+    draft_id: uuid.UUID, manager_id: uuid.UUID, expected_hash: str, *, approve: bool, note: str = ""
+) -> ContentDraft:
     async with get_sessionmaker()() as session, session.begin():
         draft = await session.get(ContentDraft, draft_id, with_for_update=True)
         if draft is None:
@@ -146,9 +170,14 @@ async def decide(draft_id: uuid.UUID, manager_id: uuid.UUID, expected_hash: str,
             draft.approved_by = manager_id
         else:
             draft.status = "changes_requested"
-    await audit.record("draft.decide", actor_id=manager_id, resource_type="draft",
-                       resource_id=str(draft_id), decision=draft.status,
-                       details={"note": note[:200]})
+    await audit.record(
+        "draft.decide",
+        actor_id=manager_id,
+        resource_type="draft",
+        resource_id=str(draft_id),
+        decision=draft.status,
+        details={"note": note[:200]},
+    )
     return draft
 
 
@@ -166,9 +195,14 @@ async def schedule(draft_id: uuid.UUID, manager_id: uuid.UUID, when: datetime) -
             raise DraftError("not_approved", "Chỉ lên lịch được bài đã duyệt.")
         draft.status = "scheduled"
         draft.scheduled_at = when
-    await audit.record("draft.schedule", actor_id=manager_id, resource_type="draft",
-                       resource_id=str(draft_id), decision="allow",
-                       details={"scheduled_at": when.isoformat()})
+    await audit.record(
+        "draft.schedule",
+        actor_id=manager_id,
+        resource_type="draft",
+        resource_id=str(draft_id),
+        decision="allow",
+        details={"scheduled_at": when.isoformat()},
+    )
     return draft
 
 
@@ -178,9 +212,15 @@ async def publish_due(now: datetime | None = None) -> list[uuid.UUID]:
     now = now or datetime.now(UTC)
     published: list[uuid.UUID] = []
     async with get_sessionmaker()() as session:
-        due = list((await session.scalars(
-            select(ContentDraft.id).where(ContentDraft.status == "scheduled",
-                                          ContentDraft.scheduled_at <= now))).all())
+        due = list(
+            (
+                await session.scalars(
+                    select(ContentDraft.id).where(
+                        ContentDraft.status == "scheduled", ContentDraft.scheduled_at <= now
+                    )
+                )
+            ).all()
+        )
     for draft_id in due:
         async with get_sessionmaker()() as session, session.begin():
             claimed = await session.scalar(
@@ -198,11 +238,19 @@ async def publish_due(now: datetime | None = None) -> list[uuid.UUID]:
                 draft.published_at = None
                 outcome = "withheld"
             else:
-                session.add(SandboxPost(channel=draft.channel, body=draft.body,
-                                        published_at=now, draft_id=draft.id))
+                session.add(
+                    SandboxPost(
+                        channel=draft.channel, body=draft.body, published_at=now, draft_id=draft.id
+                    )
+                )
                 outcome = "published"
-        await audit.record("draft.publish_sandbox", resource_type="draft",
-                           resource_id=str(draft_id), decision=outcome, details={})
+        await audit.record(
+            "draft.publish_sandbox",
+            resource_type="draft",
+            resource_id=str(draft_id),
+            decision=outcome,
+            details={},
+        )
         if outcome == "published":
             published.append(draft_id)
     return published

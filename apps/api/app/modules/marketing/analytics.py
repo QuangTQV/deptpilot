@@ -18,8 +18,7 @@ from app.agent.untrusted import UNTRUSTED_RULE
 from app.llm.gateway import LLMGateway
 from app.llm.types import Block, ChatRequest, Message
 
-COLUMNS = ["campaign", "channel", "date", "impressions", "clicks", "cost", "conversions",
-           "revenue"]
+COLUMNS = ["campaign", "channel", "date", "impressions", "clicks", "cost", "conversions", "revenue"]
 MAX_ROWS = 5000
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
@@ -59,8 +58,9 @@ def parse_csv(data: bytes) -> list[Row]:
         if len(cells) != len(COLUMNS):
             raise CsvError("schema", f"Dòng {number}: sai số cột.", number)
         if any(c.strip().startswith(FORMULA_START) for c in cells):
-            raise CsvError("formula", f"Dòng {number}: ô bắt đầu bằng = + - @ không được nhận.",
-                           number)
+            raise CsvError(
+                "formula", f"Dòng {number}: ô bắt đầu bằng = + - @ không được nhận.", number
+            )
         values = dict(zip(COLUMNS, (c.strip() for c in cells), strict=True))
         try:
             row = Row(
@@ -75,8 +75,13 @@ def parse_csv(data: bytes) -> list[Row]:
             )
         except (ValueError, InvalidOperation) as exc:
             raise CsvError("type", f"Dòng {number}: giá trị không hợp lệ.", number) from exc
-        if not row.campaign or min(row.impressions, row.clicks, row.conversions) < 0 or \
-                row.cost < 0 or row.revenue < 0 or row.clicks > row.impressions:
+        if (
+            not row.campaign
+            or min(row.impressions, row.clicks, row.conversions) < 0
+            or row.cost < 0
+            or row.revenue < 0
+            or row.clicks > row.impressions
+        ):
             raise CsvError("range", f"Dòng {number}: số liệu không hợp lệ.", number)
         rows.append(row)
         if len(rows) > MAX_ROWS:

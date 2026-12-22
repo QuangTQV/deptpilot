@@ -46,7 +46,15 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", choices=AREAS, action="append")
     parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument(
+        "--out",
+        default="",
+        help="subfolder of eval/reports for this run (e.g. real-qwen); default writes the "
+        "offline report in eval/reports",
+    )
+    parser.add_argument("--note", default="", help="extra line for the report header")
     args = parser.parse_args()
+    reports = REPORTS / args.out if args.out else REPORTS
 
     base_url = os.environ.get("EVAL_DATABASE_URL") or os.environ["DATABASE_URL"]
     if not base_url.endswith("_eval"):
@@ -62,7 +70,7 @@ def main() -> int:
     os.environ.setdefault("CODE_HMAC_KEY", "eval-only-hmac-key")
 
     asyncio.run(prepare_database())
-    REPORTS.mkdir(parents=True, exist_ok=True)
+    reports.mkdir(parents=True, exist_ok=True)
     sections = []
     for area in args.only or AREAS:
         module = importlib.import_module(f"eval.areas.{area}")
@@ -71,7 +79,7 @@ def main() -> int:
         started = time.perf_counter()
         section: str = module.run(seed=args.seed)
         elapsed = time.perf_counter() - started
-        (REPORTS / f"{area}.md").write_text(section, encoding="utf-8")
+        (reports / f"{area}.md").write_text(section, encoding="utf-8")
         sections.append(section.rstrip() + f"\n\n_Run time: {elapsed:.1f} s._\n")
         print(f"eval: {area} done in {elapsed:.1f} s")
 
@@ -83,8 +91,10 @@ def main() -> int:
         "(hashed word features). Those numbers measure the pipeline, not a model; rerun with a "
         "real provider configured to measure model quality.\n"
     )
-    (REPORTS / "report.md").write_text(header + "\n" + "\n".join(sections), encoding="utf-8")
-    print(f"eval: wrote {REPORTS / 'report.md'}")
+    if args.note:
+        header += f"\n**Run note:** {args.note}\n"
+    (reports / "report.md").write_text(header + "\n" + "\n".join(sections), encoding="utf-8")
+    print(f"eval: wrote {reports / 'report.md'}")
     return 0
 
 

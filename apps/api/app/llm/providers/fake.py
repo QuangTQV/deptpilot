@@ -34,8 +34,11 @@ class FakeProvider:
         self.responses: deque[ChatResponse] = deque(responses or [])
         self.requests: list[tuple[str, ChatRequest]] = []
         self.rules: list[Rule] = [
-            rag_answer_rule, invoice_extraction_rule, marketing_draft_rule,
-            report_narrative_rule, demo_agent_rule,
+            rag_answer_rule,
+            invoice_extraction_rule,
+            marketing_draft_rule,
+            report_narrative_rule,
+            demo_agent_rule,
         ]
 
     def script(self, *responses: ChatResponse) -> None:

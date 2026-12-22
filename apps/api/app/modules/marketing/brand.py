@@ -52,11 +52,7 @@ def fold(text: str) -> str:
 
 def _is_emoji(char: str) -> bool:
     code = ord(char)
-    return (
-        0x1F300 <= code <= 0x1FAFF
-        or 0x2600 <= code <= 0x27BF
-        or 0x1F1E6 <= code <= 0x1F1FF
-    )
+    return 0x1F300 <= code <= 0x1FAFF or 0x2600 <= code <= 0x27BF or 0x1F1E6 <= code <= 0x1F1FF
 
 
 def validate(body: str, channel: str) -> list[Violation]:
@@ -70,41 +66,68 @@ def validate(body: str, channel: str) -> list[Violation]:
 
     max_chars = channel_rules.get("max_chars")
     if max_chars and len(text) > int(max_chars):
-        found.append(Violation(TOO_LONG, f"Dài {len(text)} ký tự, tối đa {max_chars}.",
-                               int(max_chars), len(text)))
+        found.append(
+            Violation(
+                TOO_LONG, f"Dài {len(text)} ký tự, tối đa {max_chars}.", int(max_chars), len(text)
+            )
+        )
     hashtags = list(_HASHTAG.finditer(text))
     limit = channel_rules.get("max_hashtags")
     if limit is not None and len(hashtags) > int(limit):
         extra = hashtags[int(limit)]
-        found.append(Violation(TOO_MANY_HASHTAGS, f"{len(hashtags)} hashtag, tối đa {limit}.",
-                               extra.start(), hashtags[-1].end()))
+        found.append(
+            Violation(
+                TOO_MANY_HASHTAGS,
+                f"{len(hashtags)} hashtag, tối đa {limit}.",
+                extra.start(),
+                hashtags[-1].end(),
+            )
+        )
     emojis = [i for i, c in enumerate(text) if _is_emoji(c)]
     limit = channel_rules.get("max_emojis")
     if limit is not None and len(emojis) > int(limit):
-        found.append(Violation(TOO_MANY_EMOJIS, f"{len(emojis)} emoji, tối đa {limit}.",
-                               emojis[int(limit)], emojis[-1] + 1))
+        found.append(
+            Violation(
+                TOO_MANY_EMOJIS,
+                f"{len(emojis)} emoji, tối đa {limit}.",
+                emojis[int(limit)],
+                emojis[-1] + 1,
+            )
+        )
 
     for phrase in cfg.get("banned_phrases", []):
         needle = fold(phrase)
         for match in re.finditer(rf"(?<!\w){re.escape(needle)}(?!\w)", folded):
-            found.append(Violation(BANNED_PHRASE, f"Cụm từ bị cấm: “{phrase}”.",
-                                   match.start(), match.end()))
+            found.append(
+                Violation(BANNED_PHRASE, f"Cụm từ bị cấm: “{phrase}”.", match.start(), match.end())
+            )
 
     for name in cfg.get("product_names", []):
         for match in re.finditer(rf"(?<!\w){re.escape(name.lower())}(?!\w)", text.lower()):
-            written = text[match.start():match.end()]
+            written = text[match.start() : match.end()]
             if written != name:
-                found.append(Violation(PRODUCT_CASING, f"Viết đúng tên sản phẩm: {name}.",
-                                       match.start(), match.end()))
+                found.append(
+                    Violation(
+                        PRODUCT_CASING,
+                        f"Viết đúng tên sản phẩm: {name}.",
+                        match.start(),
+                        match.end(),
+                    )
+                )
 
     disclaimer = cfg.get("required_disclaimers", {}).get("claim_pattern_matched")
     if disclaimer and fold(disclaimer) not in folded:
         for pattern in cfg.get("claim_patterns", []):
             claim = re.search(pattern, text)
             if claim:
-                found.append(Violation(MISSING_DISCLAIMER,
-                                       f"Có tuyên bố số liệu; cần thêm: “{disclaimer}”.",
-                                       claim.start(), claim.end()))
+                found.append(
+                    Violation(
+                        MISSING_DISCLAIMER,
+                        f"Có tuyên bố số liệu; cần thêm: “{disclaimer}”.",
+                        claim.start(),
+                        claim.end(),
+                    )
+                )
                 break
 
     footer = channel_rules.get("required_footer")

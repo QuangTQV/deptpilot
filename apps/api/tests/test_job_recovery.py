@@ -14,13 +14,17 @@ from app.db.session import get_sessionmaker
 async def _job(user_id, status: str, age_s: int) -> str:  # type: ignore[no-untyped-def]
     when = datetime.now(UTC) - timedelta(seconds=age_s)
     async with get_sessionmaker()() as session, session.begin():
-        conv = await session.scalar(text(
-            "INSERT INTO conversations(user_id, channel) VALUES (:u,'web') RETURNING id"),
-            {"u": user_id})
-        job = await session.scalar(text(
-            "INSERT INTO agent_jobs(user_id, conversation_id, input_encrypted, status, "
-            "created_at, started_at) VALUES (:u,:c,:i,:s,:t,:t) RETURNING id"),
-            {"u": user_id, "c": conv, "i": encrypt_text("x"), "s": status, "t": when})
+        conv = await session.scalar(
+            text("INSERT INTO conversations(user_id, channel) VALUES (:u,'web') RETURNING id"),
+            {"u": user_id},
+        )
+        job = await session.scalar(
+            text(
+                "INSERT INTO agent_jobs(user_id, conversation_id, input_encrypted, status, "
+                "created_at, started_at) VALUES (:u,:c,:i,:s,:t,:t) RETURNING id"
+            ),
+            {"u": user_id, "c": conv, "i": encrypt_text("x"), "s": status, "t": when},
+        )
     return str(job)
 
 

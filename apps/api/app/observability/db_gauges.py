@@ -15,14 +15,24 @@ async def refresh() -> None:
     try:
         async with get_sessionmaker()() as session:
             queued = await session.scalar(
-                text("SELECT count(*) FROM agent_jobs WHERE status = 'queued'"))
-            pending, oldest = (await session.execute(text(
-                "SELECT count(*), coalesce(extract(epoch FROM now() - min(created_at)), 0) "
-                "FROM approvals WHERE status = 'pending' AND expires_at > now()"))).one()
-            invoices = (await session.execute(
-                text("SELECT status, count(*) FROM invoices GROUP BY status"))).all()
-            drafts = (await session.execute(
-                text("SELECT status, count(*) FROM content_drafts GROUP BY status"))).all()
+                text("SELECT count(*) FROM agent_jobs WHERE status = 'queued'")
+            )
+            pending, oldest = (
+                await session.execute(
+                    text(
+                        "SELECT count(*), coalesce(extract(epoch FROM now() - min(created_at)), 0) "
+                        "FROM approvals WHERE status = 'pending' AND expires_at > now()"
+                    )
+                )
+            ).one()
+            invoices = (
+                await session.execute(text("SELECT status, count(*) FROM invoices GROUP BY status"))
+            ).all()
+            drafts = (
+                await session.execute(
+                    text("SELECT status, count(*) FROM content_drafts GROUP BY status")
+                )
+            ).all()
     except Exception:
         logger.warning("metrics db refresh failed", extra={"event": "metrics_db_failed"})
         return

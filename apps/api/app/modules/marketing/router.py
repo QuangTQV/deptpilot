@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.auth.deps import CurrentUser, enforce, require
-from app.core import audit
+from app.core import audit, pagination
 from app.core.errors import AppError
 from app.db.session import get_sessionmaker
 from app.modules.marketing import analytics, service
@@ -25,14 +25,21 @@ MAX_CSV = 2 * 1024 * 1024
 
 
 async def _scope(kind: str, record_id: uuid.UUID | None = None) -> Resource:
-    return Resource(kind, department_id=await service.marketing_department_id(),
-                    id=str(record_id) if record_id else None)
+    return Resource(
+        kind,
+        department_id=await service.marketing_department_id(),
+        id=str(record_id) if record_id else None,
+    )
 
 
 def _out(d: ContentDraft) -> dict[str, Any]:
     return {
-        "id": str(d.id), "channel": d.channel, "title": d.title, "body": d.body,
-        "status": d.status, "violations": d.validation.get("violations", []),
+        "id": str(d.id),
+        "channel": d.channel,
+        "title": d.title,
+        "body": d.body,
+        "status": d.status,
+        "violations": d.validation.get("violations", []),
         "body_hash": service.body_hash(d.body),
         "scheduled_at": d.scheduled_at.isoformat() if d.scheduled_at else None,
         "published_at": d.published_at.isoformat() if d.published_at else None,
@@ -49,27 +56,34 @@ async def _tool(user: Principal, name: str, args: dict[str, Any]) -> dict[str, A
         raise AppError("forbidden", "Not allowed", 403)
     if result.status == "error":
         raise AppError("invalid", str(result.data.get("error", "invalid")), 409)
-    return {"status": result.status, "approval_id": str(result.approval_id),
-            "summary": result.data.get("summary")}
+    return {
+        "status": result.status,
+        "approval_id": str(result.approval_id),
+        "summary": result.data.get("summary"),
+    }
 
 
 @router.get("/drafts")
 async def list_drafts(
     user: Annotated[Principal, Depends(require("draft:read"))],
     status: Annotated[str | None, Query(max_length=20)] = None,
-    before: Annotated[uuid.UUID | None, Query(description="Keyset cursor (id)")] = None,
+    before: Annotated[str | None, Query(max_length=80, description="Keyset cursor")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, Any]:
     await enforce(user, "draft:read", await _scope("drafts"))
-    query = select(ContentDraft).order_by(ContentDraft.id.desc()).limit(limit)
+    query = pagination.apply(
+        select(ContentDraft), ContentDraft.created_at, ContentDraft.id, before, limit
+    )
     if status:
         query = query.where(ContentDraft.status == status)
-    if before:
-        query = query.where(ContentDraft.id < before)
     async with get_sessionmaker()() as session:
         rows = (await session.scalars(query)).all()
-    return {"items": [_out(d) for d in rows],
-            "next_cursor": str(rows[-1].id) if len(rows) == limit else None}
+    return {
+        "items": [_out(d) for d in rows],
+        "next_cursor": pagination.encode(rows[-1].created_at, rows[-1].id)
+        if len(rows) == limit
+        else None,
+    }
 
 
 class DraftIn(BaseModel):
@@ -124,8 +138,9 @@ class HashIn(BaseModel):
 
 @router.post("/drafts/{draft_id}/submit")
 async def submit(draft_id: uuid.UUID, body: HashIn, user: CurrentUser) -> dict[str, Any]:
-    return await _tool(user, "submit_draft", {"draft_id": str(draft_id),
-                                              "body_hash": body.body_hash})
+    return await _tool(
+        user, "submit_draft", {"draft_id": str(draft_id), "body_hash": body.body_hash}
+    )
 
 
 @router.post("/drafts/{draft_id}/approve")
@@ -137,8 +152,9 @@ async def approve(draft_id: uuid.UUID, body: HashIn, user: CurrentUser) -> dict[
 async def request_changes(draft_id: uuid.UUID, body: HashIn, user: CurrentUser) -> dict[str, str]:
     await enforce(user, "draft:approve", await _scope("draft", draft_id))
     try:
-        draft = await service.decide(draft_id, user.id, body.body_hash, approve=False,
-                                     note=body.note)
+        draft = await service.decide(
+            draft_id, user.id, body.body_hash, approve=False, note=body.note
+        )
     except service.DraftError as exc:
         raise _error(exc) from exc
     return {"status": draft.status}
@@ -150,19 +166,32 @@ class ScheduleIn(BaseModel):
 
 @router.post("/drafts/{draft_id}/schedule")
 async def schedule(draft_id: uuid.UUID, body: ScheduleIn, user: CurrentUser) -> dict[str, Any]:
-    return await _tool(user, "schedule_post", {"draft_id": str(draft_id),
-                                               "publish_at": body.publish_at.isoformat()})
+    return await _tool(
+        user,
+        "schedule_post",
+        {"draft_id": str(draft_id), "publish_at": body.publish_at.isoformat()},
+    )
 
 
 @router.get("/feed")
 async def feed(user: Annotated[Principal, Depends(require("draft:read"))]) -> list[Any]:
     await enforce(user, "draft:read", await _scope("sandbox_feed"))
     async with get_sessionmaker()() as session:
-        rows = (await session.scalars(
-            select(SandboxPost).order_by(SandboxPost.published_at.desc()).limit(100))).all()
-    return [{"id": str(p.id), "channel": p.channel, "body": p.body,
-             "published_at": p.published_at.isoformat(), "draft_id": str(p.draft_id)}
-            for p in rows]
+        rows = (
+            await session.scalars(
+                select(SandboxPost).order_by(SandboxPost.published_at.desc()).limit(100)
+            )
+        ).all()
+    return [
+        {
+            "id": str(p.id),
+            "channel": p.channel,
+            "body": p.body,
+            "published_at": p.published_at.isoformat(),
+            "draft_id": str(p.draft_id),
+        }
+        for p in rows
+    ]
 
 
 @router.post("/campaigns", status_code=201)
@@ -177,25 +206,47 @@ async def upload_campaign_csv(
     try:
         rows = analytics.parse_csv(data)
     except analytics.CsvError as exc:
-        await audit.record("campaign.upload", actor_id=user.id, resource_type="campaign_csv",
-                           decision="rejected", details={"reason": exc.code, "row": exc.row})
+        await audit.record(
+            "campaign.upload",
+            actor_id=user.id,
+            resource_type="campaign_csv",
+            decision="rejected",
+            details={"reason": exc.code, "row": exc.row},
+        )
         raise AppError(f"csv_{exc.code}", str(exc), 422) from exc
     upload_id = uuid.uuid4()
     async with get_sessionmaker()() as session, session.begin():
         for r in rows:
-            session.add(CampaignMetric(upload_id=upload_id, uploaded_by=user.id,
-                                       campaign=r.campaign, channel=r.channel, date=r.date,
-                                       impressions=r.impressions, clicks=r.clicks, cost=r.cost,
-                                       conversions=r.conversions, revenue=r.revenue))
-    await audit.record("campaign.upload", actor_id=user.id, resource_type="campaign_csv",
-                       resource_id=str(upload_id), decision="allow", details={"rows": len(rows)})
+            session.add(
+                CampaignMetric(
+                    upload_id=upload_id,
+                    uploaded_by=user.id,
+                    campaign=r.campaign,
+                    channel=r.channel,
+                    date=r.date,
+                    impressions=r.impressions,
+                    clicks=r.clicks,
+                    cost=r.cost,
+                    conversions=r.conversions,
+                    revenue=r.revenue,
+                )
+            )
+    await audit.record(
+        "campaign.upload",
+        actor_id=user.id,
+        resource_type="campaign_csv",
+        resource_id=str(upload_id),
+        decision="allow",
+        details={"rows": len(rows)},
+    )
     return {"upload_id": str(upload_id), "rows": len(rows)}
 
 
 @router.post("/campaigns/{upload_id}/analyze")
 async def analyze(upload_id: uuid.UUID, user: CurrentUser) -> dict[str, Any]:
-    result = await ToolRunner(registry).execute(ToolContext(user), "analyze_campaign_csv",
-                                                {"upload_id": str(upload_id)})
+    result = await ToolRunner(registry).execute(
+        ToolContext(user), "analyze_campaign_csv", {"upload_id": str(upload_id)}
+    )
     if result.status == "denied":
         raise AppError("forbidden", "Not allowed", 403)
     if result.status == "error":

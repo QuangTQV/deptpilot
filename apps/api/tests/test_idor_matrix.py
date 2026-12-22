@@ -24,8 +24,12 @@ DENIED = {403, 404}
 
 # (department, role) of people who must NOT reach each record.
 OUTSIDERS = {
-    "draft": [("HR", "staff"), ("ACCOUNTING", "manager"), ("ENGINEERING", "employee"),
-              ("MARKETING", "employee")],
+    "draft": [
+        ("HR", "staff"),
+        ("ACCOUNTING", "manager"),
+        ("ENGINEERING", "employee"),
+        ("MARKETING", "employee"),
+    ],
     "invoice": [("HR", "manager"), ("MARKETING", "manager"), ("ENGINEERING", "employee")],
     "job": [("ENGINEERING", "employee"), ("HR", "manager"), ("ACCOUNTING", "manager")],
     "approval": [("ENGINEERING", "employee"), ("MARKETING", "manager")],
@@ -52,49 +56,73 @@ async def _records(owner: uuid.UUID, writer: uuid.UUID) -> dict[str, str]:
     invoice = await accounting.create(owner, eng, "a.pdf", "invoices/a.pdf")
     draft = await marketing.create(writer, "facebook", "t", "DeptPilot bài nháp.")
     async with get_sessionmaker()() as session, session.begin():
-        employee = Employee(user_id=owner, hire_date=date(2024, 1, 1),
-                            salary_encrypted=encrypt_text("30000000"))
+        employee = Employee(
+            user_id=owner, hire_date=date(2024, 1, 1), salary_encrypted=encrypt_text("30000000")
+        )
         session.add(employee)
-        conv = await session.scalar(text(
-            "INSERT INTO conversations(user_id, channel) VALUES (:u, 'web') RETURNING id"),
-            {"u": owner})
-        job = await session.scalar(text(
-            "INSERT INTO agent_jobs(user_id, conversation_id, input_encrypted) "
-            "VALUES (:u, :c, :i) RETURNING id"), {"u": owner, "c": conv, "i": encrypt_text("x")})
+        conv = await session.scalar(
+            text("INSERT INTO conversations(user_id, channel) VALUES (:u, 'web') RETURNING id"),
+            {"u": owner},
+        )
+        job = await session.scalar(
+            text(
+                "INSERT INTO agent_jobs(user_id, conversation_id, input_encrypted) "
+                "VALUES (:u, :c, :i) RETURNING id"
+            ),
+            {"u": owner, "c": conv, "i": encrypt_text("x")},
+        )
         await session.flush()
         employee_id = employee.id
     async with get_sessionmaker()() as session:
         principal = await load_principal(session, owner)
     assert principal is not None
     approval = await create_approval(
-        user=principal, tool_name="request_leave",
-        args={"start": "2027-01-04"}, summary="Nghỉ 04/01/2027", confirm_by="requester",
+        user=principal,
+        tool_name="request_leave",
+        args={"start": "2027-01-04"},
+        summary="Nghỉ 04/01/2027",
+        confirm_by="requester",
         resource=None,
     )
     queue.set_sender(None)
-    return {"invoice": str(invoice.id), "draft": str(draft.id), "job": str(job),
-            "employee": str(employee_id), "approval": str(approval.id)}
+    return {
+        "invoice": str(invoice.id),
+        "draft": str(draft.id),
+        "job": str(job),
+        "employee": str(employee_id),
+        "approval": str(approval.id),
+    }
 
 
 def _cells() -> list[tuple[str, str, str, str]]:
     cells = []
     for dept, role in OUTSIDERS["draft"]:
-        cells += [("draft", "GET", "/marketing/drafts/{draft}", f"{dept}:{role}"),
-                  ("draft", "PATCH", "/marketing/drafts/{draft}", f"{dept}:{role}")]
+        cells += [
+            ("draft", "GET", "/marketing/drafts/{draft}", f"{dept}:{role}"),
+            ("draft", "PATCH", "/marketing/drafts/{draft}", f"{dept}:{role}"),
+        ]
     for dept, role in OUTSIDERS["invoice"]:
-        cells += [("invoice", "GET", "/accounting/invoices/{invoice}", f"{dept}:{role}"),
-                  ("invoice", "PATCH", "/accounting/invoices/{invoice}", f"{dept}:{role}")]
+        cells += [
+            ("invoice", "GET", "/accounting/invoices/{invoice}", f"{dept}:{role}"),
+            ("invoice", "GET", "/accounting/invoices/{invoice}/file", f"{dept}:{role}"),
+            ("invoice", "PATCH", "/accounting/invoices/{invoice}", f"{dept}:{role}"),
+        ]
     for dept, role in OUTSIDERS["job"]:
         cells.append(("job", "GET", "/chat/jobs/{job}", f"{dept}:{role}"))
     for dept, role in OUTSIDERS["approval"]:
-        cells += [("approval", "POST", "/approvals/{approval}/approve", f"{dept}:{role}"),
-                  ("approval", "POST", "/approvals/{approval}/reject", f"{dept}:{role}")]
+        cells += [
+            ("approval", "POST", "/approvals/{approval}/approve", f"{dept}:{role}"),
+            ("approval", "POST", "/approvals/{approval}/reject", f"{dept}:{role}"),
+        ]
     for dept, role in OUTSIDERS["sensitive"]:
-        cells.append(("sensitive", "GET", "/hr/employees/{employee}/sensitive-summary",
-                      f"{dept}:{role}"))
+        cells.append(
+            ("sensitive", "GET", "/hr/employees/{employee}/sensitive-summary", f"{dept}:{role}")
+        )
     for dept, role in OUTSIDERS["audit"]:
-        cells += [("audit", "GET", "/audit", f"{dept}:{role}"),
-                  ("audit", "GET", "/audit/verify", f"{dept}:{role}")]
+        cells += [
+            ("audit", "GET", "/audit", f"{dept}:{role}"),
+            ("audit", "GET", "/audit/verify", f"{dept}:{role}"),
+        ]
     return cells
 
 
@@ -104,8 +132,9 @@ BODIES = {
 }
 
 
-@pytest.mark.parametrize(("kind", "method", "path", "actor"), _cells(),
-                         ids=lambda v: str(v).replace("/", "_"))
+@pytest.mark.parametrize(
+    ("kind", "method", "path", "actor"), _cells(), ids=lambda v: str(v).replace("/", "_")
+)
 def test_idor_cell_is_denied(client: TestClient, make_user, kind, method, path, actor) -> None:  # type: ignore[no-untyped-def]
     owner = make_user("ENGINEERING", "employee", "owner@example.com")
     writer = make_user("MARKETING", "staff", "writer@example.com")
@@ -126,10 +155,12 @@ def test_idor_cell_is_denied(client: TestClient, make_user, kind, method, path, 
         from sqlalchemy import text
 
         async with get_sessionmaker()() as session:
-            inv = await session.scalar(text("SELECT invoice_no FROM invoices WHERE id=:i"),
-                                       {"i": ids["invoice"]})
-            ap = await session.scalar(text("SELECT status FROM approvals WHERE id=:i"),
-                                      {"i": ids["approval"]})
+            inv = await session.scalar(
+                text("SELECT invoice_no FROM invoices WHERE id=:i"), {"i": ids["invoice"]}
+            )
+            ap = await session.scalar(
+                text("SELECT status FROM approvals WHERE id=:i"), {"i": ids["approval"]}
+            )
         return inv, str(ap)
 
     invoice_no, approval_status = _run(_state())

@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.auth.deps import CurrentUser, enforce, require
-from app.core import audit
+from app.core import audit, pagination
 from app.core.crypto import decrypt_text
 from app.core.errors import AppError
 from app.db.models import User
@@ -43,7 +43,7 @@ class LeaveOut(BaseModel):
 async def list_leaves(
     user: CurrentUser,
     status: Annotated[str | None, Query(max_length=24)] = None,
-    before: Annotated[uuid.UUID | None, Query(description="Keyset cursor (id)")] = None,
+    before: Annotated[str | None, Query(max_length=80, description="Keyset cursor")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> dict[str, object]:
     """HR staff see all leave requests (HR-owned records); everyone else only their own."""
@@ -54,9 +54,8 @@ async def list_leaves(
             select(LeaveRequest, User.name)
             .join(Employee, Employee.id == LeaveRequest.employee_id)
             .join(User, User.id == Employee.user_id)
-            .order_by(LeaveRequest.id.desc())
-            .limit(limit)
         )
+        query = pagination.apply(query, LeaveRequest.created_at, LeaveRequest.id, before, limit)
         from app.rbac.policy import authorize
 
         if not authorize(user, "leave:approve", scope).allow:
@@ -64,8 +63,6 @@ async def list_leaves(
             query = query.where(Employee.user_id == user.id)
         if status:
             query = query.where(LeaveRequest.status == status)
-        if before:
-            query = query.where(LeaveRequest.id < before)
         rows = (await session.execute(query)).all()
     items = [
         LeaveOut(
@@ -80,7 +77,11 @@ async def list_leaves(
         )
         for r, name in rows
     ]
-    return {"items": items, "next_cursor": str(rows[-1][0].id) if len(rows) == limit else None}
+    last = rows[-1][0] if len(rows) == limit else None
+    return {
+        "items": items,
+        "next_cursor": pagination.encode(last.created_at, last.id) if last else None,
+    }
 
 
 async def _decide(leave_id: uuid.UUID, user: Principal, approve: bool) -> dict[str, str]:

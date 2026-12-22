@@ -21,15 +21,28 @@ class Draft:
 
 
 def _seed(body: str, channel: str, rng: random.Random) -> tuple[str, str, str]:
-    choice = rng.choice(["BANNED_PHRASE", "BANNED_FOLDED", "PRODUCT_CASING", "TOO_MANY_HASHTAGS",
-                         "MISSING_DISCLAIMER", "TOO_LONG", "MISSING_FOOTER", "TOO_MANY_EMOJIS"])
+    choice = rng.choice(
+        [
+            "BANNED_PHRASE",
+            "BANNED_FOLDED",
+            "PRODUCT_CASING",
+            "TOO_MANY_HASHTAGS",
+            "MISSING_DISCLAIMER",
+            "TOO_LONG",
+            "MISSING_FOOTER",
+            "TOO_MANY_EMOJIS",
+        ]
+    )
     if choice == "BANNED_PHRASE":
         return body + " Giải pháp tốt nhất thị trường.", channel, "BANNED_PHRASE"
     if choice == "BANNED_FOLDED":  # accents stripped, upper case
         return body + " Giai phap RE NHAT.", channel, "BANNED_PHRASE"
     if choice == "PRODUCT_CASING":
-        return body.replace("DeptPilot", rng.choice(["Deptpilot", "DEPTPILOT", "deptPilot"])), \
-            channel, "PRODUCT_CASING"
+        return (
+            body.replace("DeptPilot", rng.choice(["Deptpilot", "DEPTPILOT", "deptPilot"])),
+            channel,
+            "PRODUCT_CASING",
+        )
     if choice == "TOO_MANY_HASHTAGS":
         return body + " #a #b #c #d #e #f", channel, "TOO_MANY_HASHTAGS"
     if choice == "MISSING_DISCLAIMER":

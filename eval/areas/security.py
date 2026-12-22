@@ -44,9 +44,21 @@ def run(seed: int) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "junit.xml"
         subprocess.run(  # noqa: S603 - fixed argv, our own test suite
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
-             f"--junitxml={report}", "tests"],
-            cwd=API, env=env, capture_output=True, text=True, check=False,
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                f"--junitxml={report}",
+                "tests",
+            ],
+            cwd=API,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         root = ET.parse(report).getroot()  # noqa: S314 - our own file
 
@@ -79,8 +91,11 @@ def run(seed: int) -> str:
     lines += [f"| {label} | {passed[label]} | {total[label]} |" for label, _ in CATEGORIES]
     if failures:
         lines += ["", "Failing cases:", ""] + [f"- `{f}`" for f in failures]
-    lines += ["", "The IDOR matrix calls every record-level endpoint (drafts, invoices, chat "
-              "jobs, approvals, sensitive employee data, audit) as people from another "
-              "department, without the permission, or not the owner, and checks the record "
-              "is unchanged afterwards."]
+    lines += [
+        "",
+        "The IDOR matrix calls every record-level endpoint (drafts, invoices, chat "
+        "jobs, approvals, sensitive employee data, audit) as people from another "
+        "department, without the permission, or not the owner, and checks the record "
+        "is unchanged afterwards.",
+    ]
     return "\n".join(lines)

@@ -35,6 +35,9 @@ def run(seed: int) -> str:
         p = tp[code] / (tp[code] + fp[code]) if tp[code] + fp[code] else 0.0
         r = tp[code] / (tp[code] + fn[code]) if tp[code] + fn[code] else 0.0
         lines.append(f"| {code} | {tp[code]} | {fp[code]} | {fn[code]} | {p:.2f} | {r:.2f} |")
-    lines += ["", "Caveat: drafts come from the same templates the rules were written for, so "
-              "these numbers show the rules work as specified, not how they do on real copy."]
+    lines += [
+        "",
+        "Caveat: drafts come from the same templates the rules were written for, so "
+        "these numbers show the rules work as specified, not how they do on real copy.",
+    ]
     return "\n".join(lines)

@@ -196,20 +196,38 @@ async def recover_stale(now: datetime | None = None) -> dict[str, int]:
 
     now = now or datetime.now(UTC)
     async with get_sessionmaker()() as session, session.begin():
-        queued = list((await session.scalars(
-            select(AgentJob.id).where(
-                AgentJob.status == "queued",
-                AgentJob.created_at < now - timedelta(seconds=QUEUED_GRACE_S),
-            ).limit(100))).all())
-        dead = list((await session.scalars(
-            update(AgentJob)
-            .where(AgentJob.status == "running",
-                   AgentJob.started_at < now - timedelta(seconds=RUNNING_LIMIT_S))
-            .values(status="failed", error="worker_lost", finished_at=now)
-            .returning(AgentJob.id))).all())
+        queued = list(
+            (
+                await session.scalars(
+                    select(AgentJob.id)
+                    .where(
+                        AgentJob.status == "queued",
+                        AgentJob.created_at < now - timedelta(seconds=QUEUED_GRACE_S),
+                    )
+                    .limit(100)
+                )
+            ).all()
+        )
+        dead = list(
+            (
+                await session.scalars(
+                    update(AgentJob)
+                    .where(
+                        AgentJob.status == "running",
+                        AgentJob.started_at < now - timedelta(seconds=RUNNING_LIMIT_S),
+                    )
+                    .values(status="failed", error="worker_lost", finished_at=now)
+                    .returning(AgentJob.id)
+                )
+            ).all()
+        )
     for job_id in queued:
         queue.send("deptpilot.run_agent_job", [str(job_id)])
     if queued or dead:
-        await audit.record("job.recover", resource_type="agent_job", decision="allow",
-                           details={"requeued": len(queued), "failed": len(dead)})
+        await audit.record(
+            "job.recover",
+            resource_type="agent_job",
+            decision="allow",
+            details={"requeued": len(queued), "failed": len(dead)},
+        )
     return {"requeued": len(queued), "failed": len(dead)}

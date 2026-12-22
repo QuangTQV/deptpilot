@@ -38,7 +38,12 @@ async def seed_marketing() -> dict[str, int]:
         )
     if exists:
         return {"documents": 0}
-    document = await rag.ingest(department_id=dept, title="Hướng dẫn thương hiệu DeptPilot",
-                                topic="brand", source_key=KEY, parsed=parse(KEY, BODY.encode()))
+    document = await rag.ingest(
+        department_id=dept,
+        title="Hướng dẫn thương hiệu DeptPilot",
+        topic="brand",
+        source_key=KEY,
+        parsed=parse(KEY, BODY.encode()),
+    )
     await rag.activate(document.id)
     return {"documents": 1}

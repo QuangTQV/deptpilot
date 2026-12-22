@@ -33,6 +33,8 @@ class LoginIn(BaseModel):
 
 class MeOut(BaseModel):
     id: str
+    name: str
+    email: str
     department: str
     role: str
     permissions: list[str]
@@ -81,11 +83,15 @@ async def logout(
 
 
 @router.get("/me")
-async def me(user: CurrentUser) -> MeOut:
+async def me(user: CurrentUser, session: SessionDep) -> MeOut:
+    from app.db.models import User
     from app.rbac.policy import permissions_for
 
+    row = await session.get(User, user.id)
     return MeOut(
         id=str(user.id),
+        name=row.name if row else "",
+        email=row.email if row else "",
         department=user.department,
         role=user.role,
         permissions=sorted(permissions_for(user.department, user.role)),

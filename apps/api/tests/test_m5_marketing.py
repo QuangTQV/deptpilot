@@ -36,13 +36,15 @@ def test_banned_phrase_is_found_without_accents_and_with_position() -> None:
     body = "DeptPilot la giai phap TOT NHAT cho ban."
     found = [v for v in brand.validate(body, "facebook") if v.code == "BANNED_PHRASE"]
     assert found
-    assert body[found[0].start:found[0].end].lower() == "tot nhat"
+    assert body[found[0].start : found[0].end].lower() == "tot nhat"
 
 
 def test_product_casing_claim_disclaimer_and_footer() -> None:
     assert "PRODUCT_CASING" in codes("deptpilot ra mắt bản mới")
     assert "MISSING_DISCLAIMER" in codes("DeptPilot giúp tiết kiệm 30% thời gian")
-    ok = "DeptPilot giúp tiết kiệm 30% thời gian. Kết quả có thể khác nhau tuỳ theo từng trường hợp."
+    ok = (
+        "DeptPilot giúp tiết kiệm 30% thời gian. Kết quả có thể khác nhau tuỳ theo từng trường hợp."
+    )
     assert "MISSING_DISCLAIMER" not in codes(ok)
     assert "MISSING_FOOTER" in codes("DeptPilot bản tin tháng", "email")
     assert "MISSING_FOOTER" not in codes("DeptPilot bản tin\nHủy đăng ký nhận tin", "email")
@@ -59,8 +61,9 @@ def test_length_hashtag_and_emoji_limits() -> None:
 
 
 def _draft(client, body: str = CLEAN) -> dict:  # type: ignore[no-untyped-def]
-    response = client.post("/marketing/drafts",
-                           json={"channel": "facebook", "title": "Ra mắt", "body": body})
+    response = client.post(
+        "/marketing/drafts", json={"channel": "facebook", "title": "Ra mắt", "body": body}
+    )
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -79,15 +82,25 @@ def test_full_workflow_and_sandbox_publish(client, make_user) -> None:  # type: 
     login(client, "writer@example.com")
     draft = _draft(client)
     assert draft["violations"] == []
-    _confirm(client, client.post(f"/marketing/drafts/{draft['id']}/submit",
-                                 json={"body_hash": draft["body_hash"]}).json())
+    _confirm(
+        client,
+        client.post(
+            f"/marketing/drafts/{draft['id']}/submit", json={"body_hash": draft["body_hash"]}
+        ).json(),
+    )
 
     login(client, "boss@example.com")
-    _confirm(client, client.post(f"/marketing/drafts/{draft['id']}/approve",
-                                 json={"body_hash": draft["body_hash"]}).json())
+    _confirm(
+        client,
+        client.post(
+            f"/marketing/drafts/{draft['id']}/approve", json={"body_hash": draft["body_hash"]}
+        ).json(),
+    )
     when = (datetime.now(UTC) + timedelta(hours=1)).isoformat()
-    _confirm(client, client.post(f"/marketing/drafts/{draft['id']}/schedule",
-                                 json={"publish_at": when}).json())
+    _confirm(
+        client,
+        client.post(f"/marketing/drafts/{draft['id']}/schedule", json={"publish_at": when}).json(),
+    )
     assert client.get(f"/marketing/drafts/{draft['id']}").json()["status"] == "scheduled"
 
     published = run(service.publish_due(datetime.now(UTC) + timedelta(hours=2)))
@@ -102,10 +115,15 @@ def test_self_approval_is_refused(client, make_user) -> None:  # type: ignore[no
     make_user("MARKETING", "manager", "solo@example.com")
     login(client, "solo@example.com")
     draft = _draft(client)
-    _confirm(client, client.post(f"/marketing/drafts/{draft['id']}/submit",
-                                 json={"body_hash": draft["body_hash"]}).json())
-    response = client.post(f"/marketing/drafts/{draft['id']}/approve",
-                           json={"body_hash": draft["body_hash"]})
+    _confirm(
+        client,
+        client.post(
+            f"/marketing/drafts/{draft['id']}/submit", json={"body_hash": draft["body_hash"]}
+        ).json(),
+    )
+    response = client.post(
+        f"/marketing/drafts/{draft['id']}/approve", json={"body_hash": draft["body_hash"]}
+    )
     assert response.status_code in (403, 409)
     assert client.get(f"/marketing/drafts/{draft['id']}").json()["status"] == "submitted"
 
@@ -116,19 +134,22 @@ def test_stale_hash_and_edit_after_approval(client, make_user) -> None:  # type:
     login(client, "w2@example.com")
     draft = _draft(client)
     stale = draft["body_hash"]
-    _confirm(client, client.post(f"/marketing/drafts/{draft['id']}/submit",
-                                 json={"body_hash": stale}).json())
+    _confirm(
+        client,
+        client.post(f"/marketing/drafts/{draft['id']}/submit", json={"body_hash": stale}).json(),
+    )
 
     # A manager approving a body they did not see (wrong hash) is refused.
     login(client, "b2@example.com")
     wrong = client.post(f"/marketing/drafts/{draft['id']}/approve", json={"body_hash": "0" * 64})
     assert wrong.status_code == 409
-    _confirm(client, client.post(f"/marketing/drafts/{draft['id']}/approve",
-                                 json={"body_hash": stale}).json())
+    _confirm(
+        client,
+        client.post(f"/marketing/drafts/{draft['id']}/approve", json={"body_hash": stale}).json(),
+    )
 
     # The author edits after approval: approval is cleared, status back to draft.
-    edited = run(service.edit(_uuid(draft["id"]), writer,
-                              CLEAN + " Thêm câu."))
+    edited = run(service.edit(_uuid(draft["id"]), writer, CLEAN + " Thêm câu."))
     assert edited.status == "draft"
     assert edited.approved_body_hash is None
     with pytest.raises(service.DraftError):
@@ -194,7 +215,7 @@ def _rows() -> list[str]:
 
 def test_csv_formula_and_bad_values_are_rejected() -> None:
     with pytest.raises(analytics.CsvError):
-        analytics.parse_csv(_csv(["=HYPERLINK(\"x\"),facebook,2026-11-01,1,1,1,1,1"]))
+        analytics.parse_csv(_csv(['=HYPERLINK("x"),facebook,2026-11-01,1,1,1,1,1']))
     with pytest.raises(analytics.CsvError):
         analytics.parse_csv(_csv(["Tet,facebook,2026-11-01,-5,1,1,1,1"]))
     with pytest.raises(analytics.CsvError):
@@ -204,8 +225,10 @@ def test_csv_formula_and_bad_values_are_rejected() -> None:
 def test_upload_endpoint_rejects_injection_and_stores_rows(client, make_user) -> None:  # type: ignore[no-untyped-def]
     make_user("MARKETING", "staff", "w5@example.com")
     login(client, "w5@example.com")
-    bad = client.post("/marketing/campaigns",
-                      files={"file": ("c.csv", _csv(["@SUM(1),facebook,2026-11-01,1,1,1,1,1"]))})
+    bad = client.post(
+        "/marketing/campaigns",
+        files={"file": ("c.csv", _csv(["@SUM(1),facebook,2026-11-01,1,1,1,1,1"]))},
+    )
     assert bad.status_code == 422
     good = client.post("/marketing/campaigns", files={"file": ("c.csv", _csv(_rows()))})
     assert good.status_code == 201, good.text
@@ -240,12 +263,14 @@ def _uuid(value: str):  # type: ignore[no-untyped-def]
 def test_draft_list_is_keyset_paginated(client, make_user) -> None:  # type: ignore[no-untyped-def]
     make_user("MARKETING", "staff", "pager@example.com")
     login(client, "pager@example.com")
-    for _ in range(3):
-        _draft(client)
+    made = [_draft(client, f"{CLEAN} {i}")["id"] for i in range(3)]
     first = client.get("/marketing/drafts", params={"limit": 2}).json()
+    # Newest first, by creation time (not by the random UUID).
+    assert [d["id"] for d in first["items"]] == [made[2], made[1]]
     assert len(first["items"]) == 2 and first["next_cursor"]
-    rest = client.get("/marketing/drafts",
-                      params={"limit": 2, "before": first["next_cursor"]}).json()
+    rest = client.get(
+        "/marketing/drafts", params={"limit": 2, "before": first["next_cursor"]}
+    ).json()
     assert len(rest["items"]) == 1 and rest["next_cursor"] is None
     ids = {d["id"] for d in first["items"]} | {d["id"] for d in rest["items"]}
     assert len(ids) == 3

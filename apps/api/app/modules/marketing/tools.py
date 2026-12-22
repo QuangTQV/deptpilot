@@ -20,10 +20,15 @@ Channel = Literal["facebook", "linkedin", "email"]
 HASH = Field(pattern=r"^[0-9a-f]{64}$", description="body_hash shown with the draft")
 
 
-async def _scope(kind: str, owner_id: uuid.UUID | None = None,
-                 record_id: uuid.UUID | None = None) -> Resource:
-    return Resource(kind, department_id=await service.marketing_department_id(),
-                    owner_id=owner_id, id=str(record_id) if record_id else None)
+async def _scope(
+    kind: str, owner_id: uuid.UUID | None = None, record_id: uuid.UUID | None = None
+) -> Resource:
+    return Resource(
+        kind,
+        department_id=await service.marketing_department_id(),
+        owner_id=owner_id,
+        id=str(record_id) if record_id else None,
+    )
 
 
 async def _draft(draft_id: uuid.UUID) -> Any:
@@ -56,13 +61,16 @@ class DraftPost(Tool):
     async def run(self, ctx: ToolContext, args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, DraftIn)
         hits = await retrieve(args.brief, await service.marketing_department_id())
-        body = await service.generate_body(args.brief, args.channel, [h.content for h in hits],
-                                           get_gateway())
-        draft = await service.create(ctx.user.id, args.channel, args.title or args.brief[:60],
-                                     body)
-        return {"draft_id": str(draft.id), "body": draft.body,
-                "body_hash": service.body_hash(draft.body),
-                "violations": draft.validation["violations"]}
+        body = await service.generate_body(
+            args.brief, args.channel, [h.content for h in hits], get_gateway()
+        )
+        draft = await service.create(ctx.user.id, args.channel, args.title or args.brief[:60], body)
+        return {
+            "draft_id": str(draft.id),
+            "body": draft.body,
+            "body_hash": service.body_hash(draft.body),
+            "violations": draft.validation["violations"],
+        }
 
 
 class DraftRef(BaseModel):
@@ -85,8 +93,12 @@ class ValidateDraft(Tool):
         assert isinstance(args, DraftRef)
         draft = await _draft(args.draft_id)
         violations = brand.as_dicts(brand.validate(draft.body, draft.channel))
-        return {"draft_id": str(draft.id), "violations": violations, "ok": not violations,
-                "body_hash": service.body_hash(draft.body)}
+        return {
+            "draft_id": str(draft.id),
+            "violations": violations,
+            "ok": not violations,
+            "body_hash": service.body_hash(draft.body),
+        }
 
 
 class HashedRef(BaseModel):
@@ -156,8 +168,9 @@ class ApproveDraft(Tool):
     async def run(self, ctx: ToolContext, args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, DecideIn)
         try:
-            await service.decide(args.draft_id, ctx.user.id, args.body_hash, approve=True,
-                                 note=args.note)
+            await service.decide(
+                args.draft_id, ctx.user.id, args.body_hash, approve=True, note=args.note
+            )
         except service.DraftError as exc:
             raise ToolInputError(str(exc)) from exc
         return {"summary": "Đã duyệt bài."}
@@ -214,19 +227,39 @@ class AnalyzeCampaignCsv(Tool):
     async def run(self, ctx: ToolContext, args: BaseModel) -> dict[str, Any]:
         assert isinstance(args, AnalyzeIn)
         async with get_sessionmaker()() as session:
-            rows = (await session.scalars(
-                select(CampaignMetric).where(CampaignMetric.upload_id == args.upload_id))).all()
+            rows = (
+                await session.scalars(
+                    select(CampaignMetric).where(CampaignMetric.upload_id == args.upload_id)
+                )
+            ).all()
         if not rows:
             raise ToolInputError("Không tìm thấy dữ liệu đã tải lên.")
-        report = analytics.analyse([
-            analytics.Row(r.campaign, r.channel, r.date, r.impressions, r.clicks, r.cost,
-                          r.conversions, r.revenue) for r in rows
-        ]).as_json()
+        report = analytics.analyse(
+            [
+                analytics.Row(
+                    r.campaign,
+                    r.channel,
+                    r.date,
+                    r.impressions,
+                    r.clicks,
+                    r.cost,
+                    r.conversions,
+                    r.revenue,
+                )
+                for r in rows
+            ]
+        ).as_json()
         text, source = await analytics.narrative(report, get_gateway())
         return {"report": report, "narrative": text, "narrative_source": source}
 
 
 def register() -> None:
-    for tool in (DraftPost(), ValidateDraft(), SubmitDraft(), ApproveDraft(), SchedulePost(),
-                 AnalyzeCampaignCsv()):
+    for tool in (
+        DraftPost(),
+        ValidateDraft(),
+        SubmitDraft(),
+        ApproveDraft(),
+        SchedulePost(),
+        AnalyzeCampaignCsv(),
+    ):
         registry.register(tool)
