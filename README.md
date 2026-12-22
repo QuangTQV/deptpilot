@@ -121,13 +121,48 @@ From [`eval/reports/real-qwen/report.md`](eval/reports/real-qwen/report.md), pro
 
 ## Screenshots
 
+Captured by [`apps/web/scripts/screenshots.mjs`](apps/web/scripts/screenshots.mjs) on a freshly seeded stack with the offline `FakeProvider`; every name and number is synthetic.
+
+### Employees: chat and approvals
+
 | | |
 |---|---|
-| ![Invoice list](docs/screenshots/web-invoices.png) | ![Invoice review: original and extracted fields](docs/screenshots/web-invoice-review.png) |
-| ![Marketing draft with highlighted violations](docs/screenshots/web-drafts.png) | ![Chat with a confirmation card](docs/screenshots/web-chat.png) |
-| ![Audit log and chain verification](docs/screenshots/web-audit.png) | ![Grafana: agent and approvals](docs/screenshots/grafana-agent.png) |
+| ![Chat: balance, a policy question held for review, and a leave request with its confirmation card](docs/screenshots/web-chat.png) | ![Approval inbox: each side effect waits for its owner, shown with the payload hash and expiry](docs/screenshots/web-approvals.png) |
+| **Chat.** The assistant answers, and drafts actions that only run after the user confirms. | **Approval inbox.** One-time confirmation bound to a payload hash, expiring after 15 minutes. |
 
-More Grafana dashboards: [API](docs/screenshots/grafana-api.png), [LLM](docs/screenshots/grafana-llm.png), [business](docs/screenshots/grafana-business.png). A narrated walkthrough is planned in [`docs/demo-video-script.md`](docs/demo-video-script.md).
+### HR
+
+| | |
+|---|---|
+| ![Leave requests awaiting HR](docs/screenshots/web-leaves.png) | ![Policy documents with a detected conflict](docs/screenshots/web-documents.png) |
+| **Leave requests** from four departments, approved or rejected by the HR manager. | **Policy documents.** Two versions disagree on annual leave (14 vs 12 days), so both are held for review instead of being answered. |
+
+### Accounting
+
+| | |
+|---|---|
+| ![Invoice list with totals and validation status](docs/screenshots/web-invoices.png) | ![Invoice review: original PDF beside the extracted fields and confidence](docs/screenshots/web-invoice-review.png) |
+| **Invoices** uploaded by employees, read in the background, exported to CSV/XLSX. | **Review.** The original beside every extracted field and its confidence; approval is bound to the field hash. |
+
+### Marketing
+
+| | |
+|---|---|
+| ![Draft with brand-rule violations highlighted in place](docs/screenshots/web-draft-violations.png) | ![Campaign analytics: period comparison, narrative and ROAS by campaign](docs/screenshots/web-campaigns.png) |
+| **Brand rules.** Wrong product casing, a banned phrase, a figure without disclaimer and too many hashtags, highlighted where they occur. | **Campaign CSV.** Totals and period change are computed in code; the narrative is checked against them. |
+| ![Drafts list](docs/screenshots/web-drafts.png) | ![Sandbox feed with published posts](docs/screenshots/web-feed.png) |
+| **Drafts** through check → submit → approve → schedule. | **Sandbox feed.** Approved posts published on schedule; no social network is called. |
+
+### Administration and operations
+
+| | |
+|---|---|
+| ![Append-only audit log with chain verification](docs/screenshots/web-audit.png) | ![User administration](docs/screenshots/web-admin.png) |
+| **Audit log.** Append-only, SHA-256 chained, verified from the page. | **Users** by department and role; Telegram linking by one-time code. |
+| ![Grafana: agent and approvals](docs/screenshots/grafana-agent.png) | ![Grafana: LLM calls, latency, tokens and cost](docs/screenshots/grafana-llm.png) |
+| **Grafana · Agent & approvals** (development stack, 6 hours). | **Grafana · LLM** by task and model. |
+
+More: [login](docs/screenshots/web-login.png), Grafana [API](docs/screenshots/grafana-api.png) and [business](docs/screenshots/grafana-business.png) dashboards. A narrated walkthrough is planned in [`docs/demo-video-script.md`](docs/demo-video-script.md).
 
 ## Non-goals
 
