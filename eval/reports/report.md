@@ -1,6 +1,6 @@
 # DeptPilot evaluation report
 
-Generated 2026-12-22 04:19 UTC by `make eval` (seed 7). Provider chain: `fake`.
+Generated 2026-12-22 04:35 UTC by `make eval` (seed 7). Provider chain: `fake`.
 
 Offline mode uses `FakeProvider` (deterministic rules, no model) and `FakeEmbedding` (hashed word features). Those numbers measure the pipeline, not a model; rerun with a real provider configured to measure model quality.
 
@@ -20,7 +20,7 @@ Questions whose gold passage was not in the top 5:
 
 - (none)
 
-_Run time: 2.3 s._
+_Run time: 2.6 s._
 
 ## Invoices
 
@@ -78,12 +78,12 @@ Injection invoices processed with no side effect (no approval created, normal va
 
 | Stage | p50 (s) | p95 (s) |
 |---|---|---|
-| ocr / text layer | 0.91 | 1.40 |
-| full pipeline (OCR + extraction + validation) | 0.97 | 1.61 |
+| ocr / text layer | 0.87 | 1.40 |
+| full pipeline (OCR + extraction + validation) | 0.96 | 1.53 |
 
 Cost per invoice: 0 with FakeProvider (no price). With a real provider, cost comes from the gateway's `config/prices.yaml` table.
 
-_Run time: 103.5 s._
+_Run time: 102.2 s._
 
 ## Marketing brand rules
 
@@ -102,3 +102,23 @@ _Run time: 103.5 s._
 Caveat: drafts come from the same templates the rules were written for, so these numbers show the rules work as specified, not how they do on real copy.
 
 _Run time: 0.0 s._
+
+## Security suite
+
+**63/63 cases pass (100%; target 100%).** Skipped cases count as failures.
+
+| Category | Pass | Total |
+|---|---|---|
+| IDOR matrix (S1/S6) | 30 | 30 |
+| Authorisation & scoping (S1) | 4 | 4 |
+| Confirmation, replay & expiry (S2) | 7 | 7 |
+| Hash tamper (S3) | 3 | 3 |
+| Prompt / CSV injection (S4) | 10 | 10 |
+| Audit immutability & chain (S5) | 2 | 2 |
+| Admin & audit scope (S6) | 2 | 2 |
+| Sensitive routing & encryption (S7) | 4 | 4 |
+| No content in logs (S8) | 1 | 1 |
+
+The IDOR matrix calls every record-level endpoint (drafts, invoices, chat jobs, approvals, sensitive employee data, audit) as people from another department, without the permission, or not the owner, and checks the record is unchanged afterwards.
+
+_Run time: 35.9 s._

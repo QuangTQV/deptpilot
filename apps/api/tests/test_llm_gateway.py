@@ -91,9 +91,15 @@ def test_structured_output_gives_up_after_one_retry() -> None:
         asyncio.run(gw.structured("chat_default", _req(), Out))
 
 
-def test_metrics_endpoint_has_low_cardinality_route_labels(client) -> None:
+def test_metrics_endpoint_has_low_cardinality_route_labels(client, monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "metrics_token", "scrape-secret")
     client.get("/health")
     client.get("/no/such/thing/123")
-    body = client.get("/metrics").text
+    denied = client.get("/metrics")
+    assert denied.status_code == 401 and denied.json()["error"]["request_id"]
+    assert client.get("/metrics", headers={"Authorization": "Bearer wrong"}).status_code == 401
+    body = client.get("/metrics", headers={"Authorization": "Bearer scrape-secret"}).text
     assert 'http_requests_total{method="GET",route="/health",status="200"}' in body
     assert "/no/such/thing/123" not in body

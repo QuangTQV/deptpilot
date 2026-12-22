@@ -1,0 +1,21 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+  - name: Loki
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      # Click a request_id in a log line to see every line of that request.
+      derivedFields:
+        - name: request_id
+          matcherRegex: '"request_id":\s*"([^"]+)"'
+          datasourceUid: loki
+          url: '{service=~".+"} |= "$${__value.raw}"'
+          urlDisplayLabel: All lines of this request

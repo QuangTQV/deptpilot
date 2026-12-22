@@ -34,6 +34,8 @@ class Settings(BaseSettings):
 
     # Telegram Bot API token; the channel is disabled when empty.
     telegram_bot_token: str = ""
+    # Bearer token Prometheus must send to /metrics; empty = endpoint open (dev/test only).
+    metrics_token: str = ""
     minio_access_key: str = ""
     minio_secret_key: str = ""
     minio_bucket: str = "uploads"

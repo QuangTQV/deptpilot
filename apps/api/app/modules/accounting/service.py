@@ -18,6 +18,7 @@ from app.db.session import get_sessionmaker
 from app.llm.gateway import LLMGateway
 from app.modules.accounting import extraction, ocr, rules
 from app.modules.accounting.models import ExpenseLimit, Invoice, InvoiceLine
+from app.observability import metrics
 
 PROCESS_TASK = "deptpilot.process_invoice"
 REVIEWABLE = ("needs_review", "validated")
@@ -134,6 +135,7 @@ async def _apply(
         invoice.currency = inv.currency
         invoice.dedupe_key = None if duplicate else key
         invoice.status = "validated" if not flags else "needs_review"
+        metrics.invoice_processed_total.labels(invoice.status).inc()
         for name, value in extra.items():
             setattr(invoice, name, value)
         await session.execute(delete(InvoiceLine).where(InvoiceLine.invoice_id == invoice_id))
@@ -179,6 +181,7 @@ async def process(invoice_id: uuid.UUID, gateway: LLMGateway, today: date | None
             invoice = await session.get(Invoice, invoice_id)
             assert invoice is not None
             invoice.status = "failed"
+            metrics.invoice_processed_total.labels("failed").inc()
             invoice.error = type(exc).__name__[:255]
         await audit.record(
             "invoice.process",

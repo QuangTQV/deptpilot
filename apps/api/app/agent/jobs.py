@@ -17,7 +17,6 @@ from app.db.models import AgentJob, ChatMessage, Conversation
 from app.db.session import get_sessionmaker
 from app.llm.gateway import get_gateway
 from app.llm.types import Block, Message
-from app.observability import metrics
 from app.rbac.policy import Principal
 from app.rbac.principals import load_principal
 from app.tools.registry import registry
@@ -63,7 +62,6 @@ async def create_job(
             request_id=request_id,
         )
         session.add(job)
-    metrics.queue_depth.inc()
     return job
 
 
@@ -95,7 +93,6 @@ async def process_job(job_id: uuid.UUID, redis: Redis) -> None:
         )
     if claimed is None:
         return
-    metrics.queue_depth.dec()
     async with get_sessionmaker()() as session:
         job = await session.get(AgentJob, job_id)
         assert job is not None

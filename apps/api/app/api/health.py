@@ -1,17 +1,19 @@
 """Liveness and readiness endpoints (public: they expose no data)."""
 
 import asyncio
+import hmac
 import logging
 from collections.abc import Awaitable, Callable
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from redis.asyncio import Redis
 from sqlalchemy import text
 
 from app.core.config import get_settings
+from app.core.errors import error_body
 from app.db.session import get_engine
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,15 @@ async def ready() -> JSONResponse:
 
 
 @router.get("/metrics", include_in_schema=False)
-async def prometheus_metrics() -> Response:
-    """Prometheus scrape endpoint. In Compose it is reachable only on the internal network."""
+async def prometheus_metrics(request: Request) -> Response:
+    """Prometheus scrape endpoint. When ``METRICS_TOKEN`` is set the scraper must send it
+    as a bearer token (the API port is published on the host)."""
+    token = get_settings().metrics_token
+    if token and not hmac.compare_digest(
+        request.headers.get("authorization", ""), f"Bearer {token}"
+    ):
+        return JSONResponse(error_body("unauthorized", "Metrics token required"), status_code=401)
+    from app.observability import db_gauges
+
+    await db_gauges.refresh()
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

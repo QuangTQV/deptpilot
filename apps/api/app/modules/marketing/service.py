@@ -18,6 +18,7 @@ from app.llm.gateway import LLMGateway
 from app.llm.types import Block, ChatRequest, Message
 from app.modules.marketing import brand
 from app.modules.marketing.models import ContentDraft, SandboxPost
+from app.observability import metrics
 
 MAX_SCHEDULE_AHEAD = timedelta(days=90)
 
@@ -41,6 +42,7 @@ async def marketing_department_id() -> uuid.UUID:
 
 def _validation(body: str, channel: str) -> dict[str, Any]:
     violations = brand.validate(body, channel)
+    metrics.draft_validation_total.labels("violations" if violations else "clean").inc()
     return {"violations": brand.as_dicts(violations), "ok": not violations}
 
 

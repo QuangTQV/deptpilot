@@ -1,11 +1,12 @@
 """Celery app: Redis broker; tasks call async code with asyncio.run."""
 
 import asyncio
+import os
 import uuid
 from collections.abc import Awaitable, Callable
 
 from celery import Celery
-from celery.signals import worker_process_init
+from celery.signals import worker_init, worker_process_init
 
 from app.core.config import get_settings
 from app.core.logging import configure_logging
@@ -23,6 +24,25 @@ celery.conf.update(
     },
 )
 configure_logging(settings.log_level)
+
+
+@worker_init.connect
+def _metrics_server(**_: object) -> None:
+    """Worker metrics (LLM calls, agent steps, tools, invoices) live in the prefork children,
+    so they are written to PROMETHEUS_MULTIPROC_DIR and served from the main process."""
+    path = os.environ.get("PROMETHEUS_MULTIPROC_DIR")
+    port = os.environ.get("WORKER_METRICS_PORT")
+    if not path or not port:
+        return
+    from prometheus_client import CollectorRegistry, start_http_server
+    from prometheus_client.multiprocess import MultiProcessCollector
+
+    os.makedirs(path, exist_ok=True)
+    for name in os.listdir(path):  # stale files from a previous run would double-count
+        os.unlink(os.path.join(path, name))
+    registry = CollectorRegistry()
+    MultiProcessCollector(registry, path)  # type: ignore[no-untyped-call]
+    start_http_server(int(port), registry=registry)
 
 
 @worker_process_init.connect
