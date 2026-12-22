@@ -8,6 +8,7 @@ The full build specification is [`DeptPilot_Build_Spec.md`](DeptPilot_Build_Spec
 
 - **An agent that cannot overstep.** Every tool call runs with the asking user's permissions; anything with a side effect waits for a person, bound to a hash of exactly what they saw. 82/82 security cases pass.
 - **Invoices that add up but are still wrong.** Three-way matching compares each invoice with the purchase order and with what arrived, shows the money at risk, and stops one delivery being paid twice even when two people approve at the same moment.
+- **Measured, not assumed.** Showing the model the scan as well as the OCR text took degraded invoices from 6/20 to 13/20 fully right, on a free GPU.
 - **Numbers that were allowed to look bad.** Retrieval scored 1.000 on template questions and 0.375 on questions in employees' own words; real embeddings bring that to 0.958. Both are reported below.
 
 ## Status
@@ -112,9 +113,20 @@ From [`eval/reports/report.md`](eval/reports/report.md), produced by `make eval`
 | Invoice pipeline latency | p50 2.33 s, p95 5.57 s on a laptop (i5-1135G7) that was also building images |
 | Marketing brand rules (50 drafts, 20 seeded) | precision and recall 1.00 per rule, 0 clean drafts flagged. Drafts come from the same templates as the rules |
 
-### Real model: Qwen 3.5 9B
+### Real model, with and without the page image: Qwen2.5-VL 7B
 
-> Measured before the scan clean-up of ADR-0013, so the scan rows below are out of date. `eval/kaggle/extraction_bench.ipynb` repeats the invoice part on a free GPU, with and without the page image.
+From [`eval/reports/kaggle/extraction.md`](eval/reports/kaggle/extraction.md): `qwen2.5vl:7b` on one free Kaggle T4 (`eval/kaggle/extraction_bench.ipynb`), same 60 invoices, after the scan clean-up of ADR-0013.
+
+| Whole invoice correct | OCR text only | OCR text + page image |
+|---|---|---|
+| digital | 18/20 | 18/20 |
+| clean scan | 18/20 | 18/20 |
+| degraded scan | 6/20 | **13/20** |
+| all | 42/60 | **49/60** |
+
+Invoice by invoice, the image fixed 7 degraded scans and broke none; it added an `invoice_series` error to 3 invoices that were already wrong. Median 26 s → 33 s per invoice on the T4. One run on one layout. Turn it on with `vision: true` in `config/accounting.yaml` when the local model can see images.
+
+### Real model: Qwen 3.5 9B (text only, before ADR-0013)
 
 From [`eval/reports/real-qwen/report.md`](eval/reports/real-qwen/report.md), produced by `run_eval.py --only hr_rag --only invoices --out real-qwen` with `qwen/qwen3.5-9b` through OpenRouter, reasoning disabled. **Measurement only:** the OpenRouter endpoint was configured as the *local* provider so that tasks marked sensitive (invoice extraction) could run on synthetic data. A real deployment keeps sensitive tasks on a self-hosted model (`make local-llm`).
 
@@ -210,7 +222,7 @@ make check    # ruff, mypy, import-linter, vendor-SDK boundary, pytest, dashboar
 - **Synthetic, single-layout data.** Every dataset is generated (one invoice layout, template-based HR questions), so the numbers say nothing about real documents.
 - **The default embedder is `FakeEmbedding`** (hashed words) so the stack starts without a download. It does not understand paraphrases: set `EMBEDDING_PROVIDER=sentence_transformers` for real use (the extra package is not in the image).
 - **Matching** has no unit conversion (box against pieces), returns or credit notes, and an invoice that names no order is not compared. The item catalogues were written by the author; real supplier names will be harder.
-- **Vision mode** (`vision: true`) is implemented and tested for safety, but its accuracy is not measured yet.
+- **Vision mode** is off by default because it needs a vision model; it was measured once, on synthetic invoices of one layout.
 - **Real-model run is small**: one model (Qwen 3.5 9B), one run, judged by itself. It went through OpenRouter for measurement; it is not the self-hosted setup.
 - **OCR is Tesseract only**: 13 of 20 degraded scans still have at least one wrong field.
 - **Tax codes** are checked for format only, not against the tax authority.

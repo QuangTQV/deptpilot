@@ -17,7 +17,9 @@ and the skew angle came from a bounding rectangle, which speckle noise throws of
    with six pages read in parallel on a laptop.
 3. **Vision mode is optional** (`vision: true` in `config/accounting.yaml`): scanned pages go to the
    model next to the OCR text. Images are untrusted input like the text, and the call still offers no
-   tools. It is off by default because it needs a vision model; `eval/extraction_bench.py` measures it.
+   tools. It is off by default because it needs a vision model. Measured with `qwen2.5vl:7b`
+   (`eval/reports/kaggle/extraction.md`): degraded scans fully right 6/20 → 13/20, none made worse,
+   about 25 % slower. Turn it on wherever the local model accepts images.
 
 ## Rejected
 

@@ -1,0 +1,926 @@
+[
+ {
+  "vision": false,
+  "rows": [
+   {
+    "id": "inv-000",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 174.22
+   },
+   {
+    "id": "inv-001",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 173.0
+   },
+   {
+    "id": "inv-002",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name",
+     "buyer_tax_code"
+    ],
+    "error": null,
+    "seconds": 24.41
+   },
+   {
+    "id": "inv-003",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 24.61
+   },
+   {
+    "id": "inv-004",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 27.14
+   },
+   {
+    "id": "inv-005",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name",
+     "buyer_tax_code"
+    ],
+    "error": null,
+    "seconds": 28.49
+   },
+   {
+    "id": "inv-006",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 27.43
+   },
+   {
+    "id": "inv-007",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.34
+   },
+   {
+    "id": "inv-008",
+    "variant": "degraded_scan",
+    "wrong": [
+     "invoice_no",
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 25.03
+   },
+   {
+    "id": "inv-009",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.67
+   },
+   {
+    "id": "inv-010",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 27.13
+   },
+   {
+    "id": "inv-011",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.42
+   },
+   {
+    "id": "inv-012",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.24
+   },
+   {
+    "id": "inv-013",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.59
+   },
+   {
+    "id": "inv-014",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.03
+   },
+   {
+    "id": "inv-015",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.43
+   },
+   {
+    "id": "inv-016",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.51
+   },
+   {
+    "id": "inv-017",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.95
+   },
+   {
+    "id": "inv-018",
+    "variant": "clean_scan",
+    "wrong": [
+     "invoice_no"
+    ],
+    "error": null,
+    "seconds": 26.73
+   },
+   {
+    "id": "inv-019",
+    "variant": "degraded_scan",
+    "wrong": [
+     "issue_date"
+    ],
+    "error": null,
+    "seconds": 26.54
+   },
+   {
+    "id": "inv-020",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.68
+   },
+   {
+    "id": "inv-021",
+    "variant": "degraded_scan",
+    "wrong": [
+     "invoice_series",
+     "issue_date",
+     "seller_name",
+     "total_amount"
+    ],
+    "error": null,
+    "seconds": 27.11
+   },
+   {
+    "id": "inv-022",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.16
+   },
+   {
+    "id": "inv-023",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.92
+   },
+   {
+    "id": "inv-024",
+    "variant": "degraded_scan",
+    "wrong": [
+     "issue_date"
+    ],
+    "error": null,
+    "seconds": 26.47
+   },
+   {
+    "id": "inv-025",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.96
+   },
+   {
+    "id": "inv-026",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 27.11
+   },
+   {
+    "id": "inv-027",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 26.22
+   },
+   {
+    "id": "inv-028",
+    "variant": "digital",
+    "wrong": [
+     "invoice_no"
+    ],
+    "error": null,
+    "seconds": 27.34
+   },
+   {
+    "id": "inv-029",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.21
+   },
+   {
+    "id": "inv-030",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 27.43
+   },
+   {
+    "id": "inv-031",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.84
+   },
+   {
+    "id": "inv-032",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 25.74
+   },
+   {
+    "id": "inv-033",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 27.17
+   },
+   {
+    "id": "inv-034",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.73
+   },
+   {
+    "id": "inv-035",
+    "variant": "degraded_scan",
+    "wrong": [
+     "invoice_no",
+     "issue_date",
+     "buyer_tax_code"
+    ],
+    "error": null,
+    "seconds": 25.84
+   },
+   {
+    "id": "inv-036",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.56
+   },
+   {
+    "id": "inv-037",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.34
+   },
+   {
+    "id": "inv-038",
+    "variant": "degraded_scan",
+    "wrong": [
+     "invoice_no",
+     "issue_date",
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 26.47
+   },
+   {
+    "id": "inv-039",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.37
+   },
+   {
+    "id": "inv-040",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.53
+   },
+   {
+    "id": "inv-041",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.8
+   },
+   {
+    "id": "inv-042",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.07
+   },
+   {
+    "id": "inv-043",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.01
+   },
+   {
+    "id": "inv-044",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.32
+   },
+   {
+    "id": "inv-045",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.83
+   },
+   {
+    "id": "inv-046",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 26.59
+   },
+   {
+    "id": "inv-047",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.02
+   },
+   {
+    "id": "inv-048",
+    "variant": "clean_scan",
+    "wrong": [
+     "invoice_no"
+    ],
+    "error": null,
+    "seconds": 26.47
+   },
+   {
+    "id": "inv-049",
+    "variant": "degraded_scan",
+    "wrong": [
+     "issue_date"
+    ],
+    "error": null,
+    "seconds": 26.63
+   },
+   {
+    "id": "inv-050",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.74
+   },
+   {
+    "id": "inv-051",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 25.68
+   },
+   {
+    "id": "inv-052",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.44
+   },
+   {
+    "id": "inv-053",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.95
+   },
+   {
+    "id": "inv-054",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.54
+   },
+   {
+    "id": "inv-055",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.98
+   },
+   {
+    "id": "inv-056",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 26.63
+   },
+   {
+    "id": "inv-057",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.8
+   },
+   {
+    "id": "inv-058",
+    "variant": "digital",
+    "wrong": [
+     "invoice_no"
+    ],
+    "error": null,
+    "seconds": 25.7
+   },
+   {
+    "id": "inv-059",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.81
+   }
+  ]
+ },
+ {
+  "vision": true,
+  "rows": [
+   {
+    "id": "inv-000",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 87.99
+   },
+   {
+    "id": "inv-001",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 55.0
+   },
+   {
+    "id": "inv-002",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 33.21
+   },
+   {
+    "id": "inv-003",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 30.9
+   },
+   {
+    "id": "inv-004",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 30.42
+   },
+   {
+    "id": "inv-005",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 38.65
+   },
+   {
+    "id": "inv-006",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.37
+   },
+   {
+    "id": "inv-007",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.4
+   },
+   {
+    "id": "inv-008",
+    "variant": "degraded_scan",
+    "wrong": [
+     "invoice_no",
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 32.54
+   },
+   {
+    "id": "inv-009",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.18
+   },
+   {
+    "id": "inv-010",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 33.64
+   },
+   {
+    "id": "inv-011",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.49
+   },
+   {
+    "id": "inv-012",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 36.28
+   },
+   {
+    "id": "inv-013",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.73
+   },
+   {
+    "id": "inv-014",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.39
+   },
+   {
+    "id": "inv-015",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.38
+   },
+   {
+    "id": "inv-016",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 33.62
+   },
+   {
+    "id": "inv-017",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.64
+   },
+   {
+    "id": "inv-018",
+    "variant": "clean_scan",
+    "wrong": [
+     "invoice_no",
+     "invoice_series"
+    ],
+    "error": null,
+    "seconds": 37.6
+   },
+   {
+    "id": "inv-019",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 38.22
+   },
+   {
+    "id": "inv-020",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.05
+   },
+   {
+    "id": "inv-021",
+    "variant": "degraded_scan",
+    "wrong": [
+     "invoice_series",
+     "seller_name",
+     "total_amount"
+    ],
+    "error": null,
+    "seconds": 33.43
+   },
+   {
+    "id": "inv-022",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.27
+   },
+   {
+    "id": "inv-023",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.13
+   },
+   {
+    "id": "inv-024",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.72
+   },
+   {
+    "id": "inv-025",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.11
+   },
+   {
+    "id": "inv-026",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.95
+   },
+   {
+    "id": "inv-027",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.58
+   },
+   {
+    "id": "inv-028",
+    "variant": "digital",
+    "wrong": [
+     "invoice_no"
+    ],
+    "error": null,
+    "seconds": 32.43
+   },
+   {
+    "id": "inv-029",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.73
+   },
+   {
+    "id": "inv-030",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.04
+   },
+   {
+    "id": "inv-031",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.25
+   },
+   {
+    "id": "inv-032",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.56
+   },
+   {
+    "id": "inv-033",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.34
+   },
+   {
+    "id": "inv-034",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 36.42
+   },
+   {
+    "id": "inv-035",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.27
+   },
+   {
+    "id": "inv-036",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.51
+   },
+   {
+    "id": "inv-037",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.0
+   },
+   {
+    "id": "inv-038",
+    "variant": "degraded_scan",
+    "wrong": [
+     "invoice_no",
+     "invoice_series"
+    ],
+    "error": null,
+    "seconds": 32.47
+   },
+   {
+    "id": "inv-039",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.79
+   },
+   {
+    "id": "inv-040",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.4
+   },
+   {
+    "id": "inv-041",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.82
+   },
+   {
+    "id": "inv-042",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 36.7
+   },
+   {
+    "id": "inv-043",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.55
+   },
+   {
+    "id": "inv-044",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 25.76
+   },
+   {
+    "id": "inv-045",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.86
+   },
+   {
+    "id": "inv-046",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 33.32
+   },
+   {
+    "id": "inv-047",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.43
+   },
+   {
+    "id": "inv-048",
+    "variant": "clean_scan",
+    "wrong": [
+     "invoice_no",
+     "invoice_series"
+    ],
+    "error": null,
+    "seconds": 37.43
+   },
+   {
+    "id": "inv-049",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.94
+   },
+   {
+    "id": "inv-050",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 36.28
+   },
+   {
+    "id": "inv-051",
+    "variant": "degraded_scan",
+    "wrong": [
+     "seller_name"
+    ],
+    "error": null,
+    "seconds": 31.01
+   },
+   {
+    "id": "inv-052",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.51
+   },
+   {
+    "id": "inv-053",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.09
+   },
+   {
+    "id": "inv-054",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.14
+   },
+   {
+    "id": "inv-055",
+    "variant": "digital",
+    "wrong": [],
+    "error": null,
+    "seconds": 31.62
+   },
+   {
+    "id": "inv-056",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 37.82
+   },
+   {
+    "id": "inv-057",
+    "variant": "degraded_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 32.31
+   },
+   {
+    "id": "inv-058",
+    "variant": "digital",
+    "wrong": [
+     "invoice_no"
+    ],
+    "error": null,
+    "seconds": 30.84
+   },
+   {
+    "id": "inv-059",
+    "variant": "clean_scan",
+    "wrong": [],
+    "error": null,
+    "seconds": 28.32
+   }
+  ]
+ }
+]
