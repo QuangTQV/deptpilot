@@ -10,6 +10,7 @@ from app.db import models as _core_models  # noqa: F401  (register tables)
 from app.db.base import Base
 from app.modules.accounting import models as _accounting_models  # noqa: F401
 from app.modules.hr import models as _hr_models  # noqa: F401
+from app.modules.marketing import models as _marketing_models  # noqa: F401
 from app.rag import models as _rag_models  # noqa: F401
 
 target_metadata = Base.metadata

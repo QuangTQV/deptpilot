@@ -18,7 +18,9 @@ celery.conf.update(
     worker_prefetch_multiplier=1,
     task_default_queue="agent",
     worker_hijack_root_logger=False,
-    beat_schedule={},
+    beat_schedule={
+        "publish-due-posts": {"task": "deptpilot.publish_due_posts", "schedule": 60.0},
+    },
 )
 configure_logging(settings.log_level)
 
@@ -75,5 +77,15 @@ def process_invoice(invoice_id: str) -> None:
 
     async def _run() -> None:
         await service.process(uuid.UUID(invoice_id), get_gateway())
+
+    run_async(_run)
+
+
+@celery.task(name="deptpilot.publish_due_posts")
+def publish_due_posts() -> None:
+    from app.modules.marketing import service
+
+    async def _run() -> None:
+        await service.publish_due()
 
     run_async(_run)

@@ -1,0 +1,11 @@
+# Brand rules (spec 7.1). Loaded per workspace; synthetic defaults.
+channels:
+  facebook: { max_chars: 1500, max_hashtags: 5, max_emojis: 5 }
+  linkedin: { max_chars: 3000, max_hashtags: 5, max_emojis: 2 }
+  email:    { max_chars: 5000, required_footer: "Hủy đăng ký nhận tin" }
+product_names: ["DeptPilot"]            # exact casing required
+banned_phrases: ["số 1", "tốt nhất", "cam kết 100%", "duy nhất", "rẻ nhất"]
+claim_patterns:                          # regex needing evidence/disclaimer
+  - "\\b\\d+%"
+required_disclaimers:
+  claim_pattern_matched: "Kết quả có thể khác nhau tuỳ theo từng trường hợp."

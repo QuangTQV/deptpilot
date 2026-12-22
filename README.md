@@ -12,7 +12,9 @@ The full build specification is [`DeptPilot_Build_Spec.md`](DeptPilot_Build_Spec
 | M1 | Identity, RBAC, append-only audit | **done** |
 | M2 | Tools, approvals, agent runtime, LLM gateway | **done** |
 | M3 | HR leave workflow, policy RAG with citations and conflict review, Telegram | **done** (dashboard pages pending) |
-| M4–M6 | Accounting, Marketing, observability | not started |
+| M4 | Accounting: invoice OCR/extraction, validation flags, hash-bound approval, export | **done** |
+| M5 | Marketing: brand rules, draft → approve → schedule → sandbox feed, campaign CSV analytics | **done** |
+| M6 | Observability, security eval, threat model | in progress |
 
 ## Quickstart
 

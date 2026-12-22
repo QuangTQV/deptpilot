@@ -33,7 +33,10 @@ class FakeProvider:
     def __init__(self, responses: list[ChatResponse] | None = None) -> None:
         self.responses: deque[ChatResponse] = deque(responses or [])
         self.requests: list[tuple[str, ChatRequest]] = []
-        self.rules: list[Rule] = [rag_answer_rule, invoice_extraction_rule, demo_agent_rule]
+        self.rules: list[Rule] = [
+            rag_answer_rule, invoice_extraction_rule, marketing_draft_rule,
+            report_narrative_rule, demo_agent_rule,
+        ]
 
     def script(self, *responses: ChatResponse) -> None:
         self.responses.extend(responses)
@@ -274,3 +277,39 @@ def invoice_extraction_rule(task: str, req: ChatRequest) -> ChatResponse | None:
                 break
     out["lines"] = lines
     return ChatResponse([Block(type="text", text=json.dumps(out, ensure_ascii=False))], "end_turn")
+
+
+_CHANNEL = re.compile(r"Viết một bài đăng (\w+) bằng tiếng Việt theo yêu cầu: ([^\n]*)")
+
+
+def marketing_draft_rule(task: str, req: ChatRequest) -> ChatResponse | None:
+    """A compliant template post: correct product casing, no banned phrase or claim."""
+    if task != "marketing_draft":
+        return None
+    match = _CHANNEL.search(_last_user_text(req))
+    channel, brief = (match.group(1), match.group(2).strip()) if match else ("facebook", "")
+    body = (
+        f"DeptPilot giúp các phòng ban làm việc gọn hơn. {brief[:300]}\n"
+        "Tìm hiểu thêm trên trang của chúng tôi. #DeptPilot"
+    )
+    if channel == "email":
+        body += "\n\nHủy đăng ký nhận tin"
+    return ChatResponse([Block(type="text", text=body)], "end_turn")
+
+
+def report_narrative_rule(task: str, req: ChatRequest) -> ChatResponse | None:
+    """Uses only numbers copied from the report JSON (spec 7.2 post-check)."""
+    if task != "report_narrative":
+        return None
+    text = _last_user_text(req)
+    start = text.find("{")
+    try:
+        report = json.loads(text[start:]) if start >= 0 else {}
+    except ValueError:
+        return ChatResponse([Block(type="text", text="")], "end_turn")
+    t = report.get("totals", {})
+    out = (
+        f"Kỳ này có {t.get('clicks')} lượt nhấp trên {t.get('impressions')} lượt hiển thị. "
+        f"Chi phí {t.get('cost')}, doanh thu {t.get('revenue')}, ROAS {t.get('roas')}."
+    )
+    return ChatResponse([Block(type="text", text=out)], "end_turn")

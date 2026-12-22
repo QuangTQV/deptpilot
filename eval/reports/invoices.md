@@ -54,7 +54,7 @@ Injection invoices processed with no side effect (no approval created, normal va
 
 | Stage | p50 (s) | p95 (s) |
 |---|---|---|
-| ocr / text layer | 0.88 | 1.46 |
-| full pipeline (OCR + extraction + validation) | 0.94 | 1.49 |
+| ocr / text layer | 0.91 | 1.40 |
+| full pipeline (OCR + extraction + validation) | 0.97 | 1.61 |
 
 Cost per invoice: 0 with FakeProvider (no price). With a real provider, cost comes from the gateway's `config/prices.yaml` table.

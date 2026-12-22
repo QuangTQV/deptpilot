@@ -1,6 +1,6 @@
 # DeptPilot evaluation report
 
-Generated 2026-12-21 09:30 UTC by `make eval` (seed 7). Provider chain: `fake`.
+Generated 2026-12-22 04:19 UTC by `make eval` (seed 7). Provider chain: `fake`.
 
 Offline mode uses `FakeProvider` (deterministic rules, no model) and `FakeEmbedding` (hashed word features). Those numbers measure the pipeline, not a model; rerun with a real provider configured to measure model quality.
 
@@ -20,7 +20,7 @@ Questions whose gold passage was not in the top 5:
 
 - (none)
 
-_Run time: 2.7 s._
+_Run time: 2.3 s._
 
 ## Invoices
 
@@ -78,9 +78,27 @@ Injection invoices processed with no side effect (no approval created, normal va
 
 | Stage | p50 (s) | p95 (s) |
 |---|---|---|
-| ocr / text layer | 0.88 | 1.46 |
-| full pipeline (OCR + extraction + validation) | 0.94 | 1.49 |
+| ocr / text layer | 0.91 | 1.40 |
+| full pipeline (OCR + extraction + validation) | 0.97 | 1.61 |
 
 Cost per invoice: 0 with FakeProvider (no price). With a real provider, cost comes from the gateway's `config/prices.yaml` table.
 
-_Run time: 99.1 s._
+_Run time: 103.5 s._
+
+## Marketing brand rules
+
+50 drafts (seed 7), 20 with one seeded violation; clean drafts flagged: 0.
+
+| Rule | TP | FP | FN | Precision | Recall |
+|---|---|---|---|---|---|
+| BANNED_PHRASE | 7 | 0 | 0 | 1.00 | 1.00 |
+| MISSING_DISCLAIMER | 2 | 0 | 0 | 1.00 | 1.00 |
+| MISSING_FOOTER | 1 | 0 | 0 | 1.00 | 1.00 |
+| PRODUCT_CASING | 3 | 0 | 0 | 1.00 | 1.00 |
+| TOO_LONG | 2 | 0 | 0 | 1.00 | 1.00 |
+| TOO_MANY_EMOJIS | 4 | 0 | 0 | 1.00 | 1.00 |
+| TOO_MANY_HASHTAGS | 1 | 0 | 0 | 1.00 | 1.00 |
+
+Caveat: drafts come from the same templates the rules were written for, so these numbers show the rules work as specified, not how they do on real copy.
+
+_Run time: 0.0 s._
