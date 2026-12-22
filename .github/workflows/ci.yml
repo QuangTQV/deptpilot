@@ -79,7 +79,7 @@ jobs:
       - run: uv sync --frozen --python 3.12
       - name: make eval (fake provider)
         run: uv run python ../../eval/run_eval.py --out ci
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: eval-report
@@ -152,7 +152,7 @@ jobs:
       - name: stack logs on failure
         if: failure()
         run: docker compose --env-file .env -f deploy/docker-compose.yml logs --tail 200 api worker web
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
