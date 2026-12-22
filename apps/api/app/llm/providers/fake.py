@@ -154,7 +154,12 @@ def _reply_for(result: dict[str, object]) -> str:
     if "available_days" in result:
         days = result["available_days"]
         if isinstance(days, dict):
-            return "Số ngày nghỉ còn lại: " + ", ".join(f"{k} {v}" for k, v in days.items())
+            labels = {"annual": "phép năm", "sick": "ốm", "unpaid": "không lương"}
+            parts = [
+                f"{labels.get(str(k), str(k))} {float(v):g} ngày" if _is_number(v) else f"{k} {v}"
+                for k, v in days.items()
+            ]
+            return "Số ngày nghỉ còn lại: " + ", ".join(parts) + "."
     if "summary" in result:
         return str(result["summary"])
     return "Đã xử lý."
@@ -322,3 +327,11 @@ def report_narrative_rule(task: str, req: ChatRequest) -> ChatResponse | None:
         f"Chi phí {t.get('cost')}, doanh thu {t.get('revenue')}, ROAS {t.get('roas')}."
     )
     return ChatResponse([Block(type="text", text=out)], "end_turn")
+
+
+def _is_number(value: object) -> bool:
+    try:
+        float(str(value))
+    except ValueError:
+        return False
+    return True

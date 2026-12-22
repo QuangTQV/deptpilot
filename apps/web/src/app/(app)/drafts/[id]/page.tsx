@@ -9,8 +9,12 @@ import { Alert, Badge, Button, Card, Field, Input, PageTitle, Textarea, fmtDate 
 import { api, errorText, patch, post } from "@/lib/api";
 import type { Draft, ToolResult, Violation } from "@/lib/types";
 
-// Body with each rule violation highlighted at its exact character span.
-function Highlighted({ body, violations }: { body: string; violations: Violation[] }) {
+// Body with each rule violation highlighted at its exact character span. The API counts
+// Unicode code points (Python), while JS strings index UTF-16 units, so emojis would shift
+// every later span: slice an array of code points instead.
+function Highlighted({ body: text, violations }: { body: string; violations: Violation[] }) {
+  const chars = Array.from(text);
+  const body = { slice: (a: number, b?: number) => chars.slice(a, b).join("") };
   const spans = [...violations].filter((v) => v.end > v.start).sort((a, b) => a.start - b.start);
   const parts: React.ReactNode[] = [];
   let at = 0;
