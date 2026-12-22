@@ -20,6 +20,9 @@ from app.tools.registry import registry
 LeaveType = Literal["annual", "sick", "unpaid"]
 
 
+LEAVE_LABELS = {"annual": "phép năm", "sick": "ốm", "unpaid": "không lương"}
+
+
 def today() -> date:
     return date.today()
 
@@ -90,7 +93,7 @@ class RequestLeave(Tool):
             except LeaveRuleError as exc:
                 raise ToolInputError(f"{exc.code}: {exc}") from exc
         return (
-            f"Gửi đơn nghỉ {args.type} từ {args.start_date:%d/%m/%Y} đến "
+            f"Gửi đơn nghỉ {LEAVE_LABELS.get(str(args.type), str(args.type))} từ {args.start_date:%d/%m/%Y} đến "
             f"{args.end_date:%d/%m/%Y} ({days} ngày làm việc). Lý do: {args.reason}"
         )
 

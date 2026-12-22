@@ -21,6 +21,28 @@ const METRICS: [string, string][] = [
   ["revenue", "Doanh thu"], ["ctr", "CTR"], ["cpc", "CPC"], ["cpa", "CPA"], ["roas", "ROAS"],
 ];
 
+const MONEY = new Set(["cost", "revenue", "cpc", "cpa"]);
+const nf0 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
+const nf2 = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// Display only: the report keeps exact decimal strings; this rounds for reading.
+function fmt(key: string, v: string | number | null | undefined): string {
+  if (v === null || v === undefined || v === "") return "—";
+  const n = Number(v);
+  if (!Number.isFinite(n)) return String(v);
+  if (MONEY.has(key)) return `${nf0.format(n)} ₫`;
+  if (key === "ctr") return `${nf2.format(n * 100)} %`;
+  if (key === "roas") return nf2.format(n);
+  return nf0.format(n);
+}
+
+function Change({ v }: { v: string | number | null | undefined }) {
+  if (v === null || v === undefined || v === "") return <span className="text-slate-400">—</span>;
+  const n = Number(v) * 100;
+  const cls = n > 0 ? "text-emerald-700" : n < 0 ? "text-red-700" : "text-slate-600";
+  return <span className={cls}>{n > 0 ? "+" : ""}{nf2.format(n)} %</span>;
+}
+
 function Bars({ rows }: { rows: { label: string; value: number }[] }) {
   const max = Math.max(...rows.map((r) => r.value), 1e-9);
   return (
@@ -29,7 +51,7 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
         <div key={r.label} className="flex items-center gap-2 text-xs">
           <span className="w-32 truncate">{r.label}</span>
           <div className="h-3 flex-1 rounded bg-slate-100"><div className="h-3 rounded bg-sky-600" style={{ width: `${(r.value / max) * 100}%` }} /></div>
-          <span className="w-12 text-right tabular-nums">{r.value.toFixed(2)}</span>
+          <span className="w-12 text-right tabular-nums">{nf2.format(r.value)}</span>
         </div>
       ))}
     </div>
@@ -73,9 +95,9 @@ export default function CampaignsPage() {
               {METRICS.map(([k, label]) => (
                 <tr key={k}>
                   <td className="px-2 py-1">{label}</td>
-                  <td className="px-2 py-1 tabular-nums">{String(r.totals[k] ?? "—")}</td>
-                  <td className="px-2 py-1 tabular-nums">{String(r.previous?.[k] ?? "—")}</td>
-                  <td className="px-2 py-1 tabular-nums">{String(r.change[k] ?? "—")}</td>
+                  <td className="px-2 py-1 tabular-nums">{fmt(k, r.totals[k])}</td>
+                  <td className="px-2 py-1 tabular-nums">{fmt(k, r.previous?.[k])}</td>
+                  <td className="px-2 py-1 tabular-nums"><Change v={r.change[k]} /></td>
                 </tr>
               ))}
             </Table>

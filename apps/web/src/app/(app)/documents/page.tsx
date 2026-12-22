@@ -9,6 +9,37 @@ import { api, errorText, post, upload } from "@/lib/api";
 type Doc = { id: string; title: string; topic: string; version: number; status: string; effective_from: string | null };
 type Review = { id: string; kind: string; details: Record<string, unknown> };
 
+type Conflict = { value: unknown; document_id: string };
+
+// A conflict review reads "topic · field: value A vs value B"; other kinds fall back to JSON.
+function ReviewItem({ r }: { r: Review }) {
+  const d = r.details as { topic?: string; conflicts?: Record<string, Conflict[]> };
+  if (r.kind === "document_conflict" && d.conflicts) {
+    return (
+      <>
+        <div className="font-medium">Tài liệu mâu thuẫn · chủ đề {d.topic ?? "—"}</div>
+        {Object.entries(d.conflicts).map(([field, values]) => (
+          <div key={field} className="mt-1 text-xs text-slate-700">
+            <span className="font-mono">{field}</span>:{" "}
+            {values.map((v, i) => (
+              <span key={v.document_id}>
+                {i > 0 && " ≠ "}
+                <b>{String(v.value)}</b> <span className="text-slate-500">(tài liệu {v.document_id.slice(0, 8)})</span>
+              </span>
+            ))}
+          </div>
+        ))}
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="font-medium">{r.kind}</div>
+      <pre className="whitespace-pre-wrap text-xs text-slate-600">{JSON.stringify(r.details, null, 1)}</pre>
+    </>
+  );
+}
+
 export default function DocumentsPage() {
   const me = useMe();
   const qc = useQueryClient();
@@ -83,8 +114,7 @@ export default function DocumentsPage() {
               <ul className="space-y-2 text-sm">
                 {reviews.data?.map((r) => (
                   <li key={r.id} className="rounded border border-amber-200 bg-amber-50 p-2">
-                    <div className="font-medium">{r.kind}</div>
-                    <pre className="whitespace-pre-wrap text-xs text-slate-600">{JSON.stringify(r.details, null, 1)}</pre>
+                    <ReviewItem r={r} />
                   </li>
                 ))}
               </ul>
