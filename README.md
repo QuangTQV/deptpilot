@@ -219,7 +219,7 @@ make check    # ruff, mypy, import-linter, vendor-SDK boundary, pytest, dashboar
 ## Known limitations
 
 - **Dashboard** is covered by nine Playwright tests (verified on a fresh clone with `make env`, `up`, `seed`, `e2e`), not by visual or accessibility tests.
-- **Synthetic, single-layout data.** Every dataset is generated (one invoice layout, template-based HR questions), so the numbers say nothing about real documents.
+- **Synthetic data, few layouts.** Every dataset is generated, so the numbers say nothing about real documents. The official invoice numbers use one layout; the generator now also prints a Vietnamese e-invoice table layout and an English/Vietnamese bilingual layout (`--layouts classic,table,bilingual` in `eval/extraction_bench.py`). The offline fake reader only knows the first, so the other two are measured with a real model only.
 - **The default embedder is `FakeEmbedding`** (hashed words) so the stack starts without a download. It does not understand paraphrases: set `EMBEDDING_PROVIDER=sentence_transformers` for real use (the extra package is not in the image).
 - **Matching** has no unit conversion (box against pieces), returns or credit notes, and an invoice that names no order is not compared. The item catalogues were written by the author; real supplier names will be harder.
 - **Vision mode** is off by default because it needs a vision model; it was measured once, on synthetic invoices of one layout.
